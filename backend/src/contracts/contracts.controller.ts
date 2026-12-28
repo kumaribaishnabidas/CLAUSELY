@@ -264,6 +264,72 @@ export class ContractsController {
     });
   }
 
+  @Get(':id/versions/:versionId/text')
+  async getVersionText(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') id: string,
+    @Param('versionId') versionId: string,
+    @Headers('x-organization-id') organizationHeader?: string,
+    @Query('offset') offsetValue?: string,
+    @Query('limit') limitValue?: string,
+  ) {
+    const offset = offsetValue === undefined ? 0 : Number(offsetValue);
+    const limit = limitValue === undefined ? 5000 : Number(limitValue);
+    if (!Number.isSafeInteger(offset) || offset < 0) {
+      throw new BadRequestException('offset must be a non-negative integer.');
+    }
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 20000) {
+      throw new BadRequestException('limit must be an integer between 1 and 20000.');
+    }
+
+    const organizationId = await this.organizationIdFor(req.user.id, organizationHeader);
+    const contract = await this.prisma.contract.findFirst({
+      where: { id, organizationId },
+      select: { id: true },
+    });
+    if (!contract) throw new NotFoundException('Contract was not found.');
+
+    const version = await this.prisma.contractVersion.findFirst({
+      where: { id: versionId, contractId: contract.id },
+      select: {
+        id: true,
+        version: true,
+        fileName: true,
+        checksum: true,
+        processingStatus: true,
+        processingError: true,
+        processedAt: true,
+        extractedText: true,
+        createdAt: true,
+      },
+    });
+    if (!version) throw new NotFoundException('Contract version was not found.');
+
+    const fullText = version.extractedText ?? '';
+    const text = fullText.slice(offset, offset + limit);
+    const nextOffset = offset + text.length < fullText.length
+      ? offset + text.length
+      : null;
+
+    return {
+      version: {
+        id: version.id,
+        version: version.version,
+        fileName: version.fileName,
+        checksum: version.checksum,
+        processingStatus: version.processingStatus,
+        processingError: version.processingError,
+        processedAt: version.processedAt,
+        createdAt: version.createdAt,
+      },
+      text,
+      totalCharacters: fullText.length,
+      offset,
+      limit,
+      nextOffset,
+    };
+  }
+
   @Get(':id')
   async getOne(
     @Req() req: AuthenticatedRequest,
