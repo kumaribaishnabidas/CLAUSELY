@@ -49,8 +49,8 @@ class Contract(Base):
     renewal_date: Mapped[date | None] = mapped_column("renewalDate", Date, nullable=True)
     notice_period_days: Mapped[int | None] = mapped_column("noticePeriodDays", nullable=True)
     status: Mapped[str] = mapped_column(SAEnum("DRAFT", "PROCESSING", "READY_FOR_REVIEW", "ACTIVE", "ARCHIVED", "FAILED", name="ContractStatus"), default="DRAFT")
-    created_at: Mapped[datetime] = mapped_column("createdAt", DateTime(timezone=True), server_default=func.now())
-    updated_at: Mapped[datetime] = mapped_column("updatedAt", DateTime(timezone=True), server_default=func.now())
+    created_at: Mapped[datetime] = mapped_column("createdAt", DateTime, server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column("updatedAt", DateTime, server_default=func.now())
     versions: Mapped[list["ContractVersion"]] = relationship(back_populates="contract", order_by="ContractVersion.version.desc()")
 
 class ContractVersion(Base):
@@ -65,6 +65,6 @@ class ContractVersion(Base):
     extracted_text: Mapped[str | None] = mapped_column("extractedText", Text, nullable=True)
     processing_error: Mapped[str | None] = mapped_column("processingError", Text, nullable=True)
     processing_status: Mapped[str] = mapped_column("processingStatus", SAEnum("PENDING", "PROCESSING", "COMPLETED", "FAILED", name="DocumentProcessingStatus"), default="PENDING")
-    processed_at: Mapped[datetime | None] = mapped_column("processedAt", DateTime(timezone=True), nullable=True)
-    created_at: Mapped[datetime] = mapped_column("createdAt", DateTime(timezone=True), server_default=func.now())
+    processed_at: Mapped[datetime | None] = mapped_column("processedAt", DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column("createdAt", DateTime, server_default=func.now())
     contract: Mapped[Contract] = relationship(back_populates="versions")
