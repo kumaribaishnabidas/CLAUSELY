@@ -75,3 +75,10 @@ Body:
 Accepting a suggestion applies its category to the corresponding clause and records the reviewer and timestamp as a confirmed human review. Rejecting a suggestion records the decision but does not alter the clause category or review status. Both decisions create an organization audit event.
 
 These keyword suggestions can miss relevant clauses or match terms without understanding their legal context. They are navigation and review aids only. They do not establish enforceability, compliance, or legal risk, and must not replace qualified human review.
+
+
+## Analysis provider boundary
+
+The document worker now calls the `ClauseAnalysisProvider` interface rather than invoking the keyword rules directly. The current `KeywordRulesClauseAnalysisProvider` is a deterministic local implementation and remains the only configured provider. This separates document processing from the analysis implementation so a model-backed provider can be added behind the same contract later.
+
+No external model is called by this change. A future model adapter must retain source-grounded evidence and offsets, record provider/model and prompt versions, validate structured output, and keep model suggestions separate from human-confirmed clause categories. Provider failure must not silently create a confirmed review decision.
