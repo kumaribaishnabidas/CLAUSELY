@@ -10,6 +10,19 @@ The FastAPI service currently provides the application entry point, versioned he
 
 The existing NestJS service remains the active feature-complete API during migration. It must not be removed or silently replaced until the FastAPI implementation has equivalent tested behavior for authentication and refresh-session revocation, organization membership and roles, contract CRUD and archive, audit logs, PDF upload and extraction, versioning, clause segmentation and review, AI-assisted suggestions, and renewal tracking.
 
+## Implemented FastAPI surface
+
+The initial Python service now includes:
+
+- GET /api/v1/health
+- POST /api/v1/auth/register
+- POST /api/v1/auth/login
+- POST /api/v1/auth/refresh
+- POST /api/v1/auth/logout
+- GET /api/v1/contracts with bearer authentication, organization membership validation, optional status filtering, and the latest version summary.
+
+The contract listing uses SQLAlchemy mappings for the existing Prisma-created User, Organization, OrganizationMember, RefreshSession, Contract, and ContractVersion tables. It is an initial read-path port; contract creation, editing, document upload and the processing pipeline still run through the NestJS service.
+
 ## Migration sequence
 
 1. Establish Python service, configuration, health checks, linting, and tests.
