@@ -80,6 +80,9 @@ model Contract {
   organizationId String
   title          String
   counterparty   String?
+  expiryDate     DateTime?      @db.Date
+  renewalDate    DateTime?      @db.Date
+  noticePeriodDays Int?
   status         ContractStatus @default(DRAFT)
   createdAt      DateTime       @default(now())
   updatedAt      DateTime       @updatedAt
