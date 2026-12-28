@@ -1,0 +1,78 @@
+# CLAUSELY — Launch readiness and UX implementation tracker
+
+This is an evidence-based checklist, not a claim of launch readiness. A checked item must have an implementation and verification record. A blank item remains work.
+
+## Product and UX
+
+- [x] Clear primary action: create a contract; upload a PDF to a contract.
+- [x] Real product workflow: authenticated contract records and document upload call the API.
+- [x] Responsive layout baseline.
+- [x] Explicit loading/error/empty state handling is being added to the initial workspace.
+- [x] Human review is clearly distinguished from automated clause suggestions.
+- [ ] Clause review, document viewer, risk and audit-history pages.
+- [ ] Reusable data table with filtering, sorting, pagination and bulk actions.
+- [ ] Command palette and keyboard shortcuts.
+- [ ] Autosave for long-form review notes (only when a notes feature exists).
+- [ ] Onboarding and workspace setup completion.
+- [ ] Verify all forms, keyboard navigation, contrast and screen-reader announcements.
+- [ ] Test every internal and external link on the deployed domain.
+
+## Launch and discoverability
+
+- [x] Page-specific metadata title and description.
+- [x] Custom 404 page.
+- [x] robots.txt and sitemap.xml generation.
+- [x] Privacy notice and terms pages exist as clearly marked legal drafts.
+- [x] FAQ page.
+- [x] Favicon and social sharing metadata.
+- [ ] Replace legal placeholders and obtain jurisdiction-specific legal review.
+- [ ] Set production canonical origin and verify canonical URLs.
+- [ ] Add analytics only after provider selection and privacy/consent review.
+- [ ] Add cookie consent before any non-essential cookie or tracking technology is enabled. Current web client does not use analytics or advertising cookies.
+- [ ] Configure verified support/privacy/security contact details.
+- [ ] Production accessibility, broken-link and performance audits.
+
+## Security — current implementation evidence
+
+- [x] .env files are ignored by Git; only blank example templates are committed.
+- [x] JWT access and refresh authentication and persisted refresh-session revocation.
+- [x] Organization membership and role checks on contract operations.
+- [x] Input DTO validation rejects unknown fields.
+- [x] PDF size, extension, MIME and signature checks; private local storage.
+- [x] Exact CORS origin allowlist and baseline security headers.
+- [ ] Automated secret scanning of repository history and CI.
+- [ ] Rate limiting for authentication, uploads and expensive endpoints.
+- [ ] Production HttpOnly/Secure/SameSite cookie-based session architecture and CSRF strategy.
+- [ ] Production HTTPS, TLS termination and trusted-proxy verification.
+- [ ] Malware scanning, quotas, retention and deletion workflows.
+- [ ] Tenant-isolation tests for every resource and role.
+- [ ] Production secret manager, key rotation and spend limits for optional AI provider.
+- [ ] Production deployment configuration, debug-mode review and backup restore test.
+
+## UX patterns
+
+| Pattern | Current status |
+|---|---|
+| Optimistic updates | Not yet; mutations wait for server confirmation |
+| Skeleton loaders | Add to initial list loading |
+| Command palette | Planned |
+| Persistent sidebar | Desktop baseline exists; mobile navigation needs completion |
+| Loading, empty and error states | Initial workspace coverage |
+| Autosave | Not applicable until editable review notes exist |
+| Debouncing / throttling | Not yet required by current screens |
+| Smart validation | Native constraints and API DTO validation |
+| Bulk actions | Not yet |
+| Reusable data table | Not yet |
+| Advanced filters | Not yet |
+| Keyboard shortcuts | Planned |
+| Tier indicators | Not applicable; no paid tiers |
+| Onboarding capture | Basic registration only |
+| Referral pages | Not applicable until a referral programme exists |
+| Custom 404 | Added |
+| Mobile layouts | Baseline responsive CSS; verify on devices |
+| Destructive action protection | Archive is an explicit API action; UI confirmation still needed |
+| Graceful error recovery | Retry and session-expiry UX to complete |
+
+## Release gate
+
+Do not call this production-ready until the unchecked security, legal, accessibility, deployment and operational items are closed with evidence.
