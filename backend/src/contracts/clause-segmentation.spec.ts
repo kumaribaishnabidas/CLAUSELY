@@ -44,4 +44,12 @@ describe('segmentParagraphs', () => {
     const segments = segmentParagraphs('First.\n\nSecond.\n\nThird.');
     expect(segments.map((segment) => segment.sequence)).toEqual([1, 2, 3]);
   });
+  it('splits paragraphs separated by Windows CRLF blank lines', () => {
+    const source = 'First clause.\r\n\r\nSecond clause.';
+    expect(segmentParagraphs(source)).toEqual([
+      { sequence: 1, text: 'First clause.', startOffset: 0, endOffset: 13 },
+      { sequence: 2, text: 'Second clause.', startOffset: 17, endOffset: 31 },
+    ]);
+  });
+
 });
