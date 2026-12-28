@@ -60,8 +60,10 @@ async function processNextDocument(): Promise<boolean> {
       await tx.contractClause.deleteMany({
         where: { contractVersionId: candidate.id },
       });
+      // Keep accepted/rejected decisions across safe retries. Only pending suggestions
+      // are regenerated from the immutable uploaded version.
       await tx.clauseAnalysisSuggestion.deleteMany({
-        where: { contractVersionId: candidate.id },
+        where: { contractVersionId: candidate.id, status: 'PENDING' },
       });
       if (clauses.length > 0) {
         await tx.contractClause.createMany({
@@ -77,6 +79,7 @@ async function processNextDocument(): Promise<boolean> {
               contractVersionId: candidate.id,
               ...suggestion,
             })),
+            skipDuplicates: true,
           });
         }
       }
