@@ -5,7 +5,7 @@ This checklist is not a certification. Mark items complete only with code and te
 - [x] Access and refresh tokens are used; refresh sessions are persisted and revocable.
 - [x] Contract routes require authentication and organization membership.
 - [x] Mutations and review operations enforce roles.
-- [ ] Rate-limit authentication, uploads, and expensive processing routes.
+- [x] Add global in-memory API rate limiting plus stricter registration, login, refresh and document-upload limits. Multi-instance shared-store limiting remains open.
 - [ ] Add email verification and account recovery before production.
 - [ ] Review JWT issuer, audience, expiry, rotation, and secret management.
 - [ ] Add tenant-isolation tests for every contract, version, clause, and audit route.
@@ -20,7 +20,7 @@ This checklist is not a certification. Mark items complete only with code and te
 ## API and browser controls
 - [x] API adds baseline security headers including nosniff, frame denial, referrer policy, permissions policy, and a restrictive API content policy.
 - [x] CORS uses an exact comma-separated origin allowlist from CORS_ORIGINS; wildcard credentials are not enabled.
-- [ ] Add shared-store rate limiting before horizontal scaling.
+- [ ] Replace in-memory throttling with a shared Redis-backed store before horizontal scaling.
 - [ ] Disable debug mode and return generic internal errors in production.
 - [ ] Protect or disable interactive API docs in production as appropriate.
 - [ ] Verify TLS termination and trusted proxy configuration.
