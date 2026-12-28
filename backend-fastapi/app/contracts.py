@@ -15,6 +15,7 @@ from app.models import AuditLog, Contract, OrganizationMember, User
 router = APIRouter(prefix="/api/v1/contracts", tags=["contracts"])
 VALID_STATUSES = {"DRAFT", "PROCESSING", "READY_FOR_REVIEW", "ACTIVE", "ARCHIVED", "FAILED"}
 EDIT_ROLES = {"OWNER", "ADMIN", "REVIEWER"}
+ADMIN_ROLES = {"OWNER", "ADMIN"}
 
 class ContractWrite(BaseModel):
     model_config = ConfigDict(alias_generator=lambda value: value.split("_")[0] + "".join(part.capitalize() for part in value.split("_")[1:]), populate_by_name=True, extra="forbid")
@@ -54,6 +55,15 @@ async def _organization_id(user_id: str, requested_id: str | None, session: Asyn
     if len(memberships) > 1:
         raise HTTPException(status_code=400, detail="Select an organization using the X-Organization-Id header.")
     return memberships[0].organization_id
+
+async def _membership(user_id: str, organization_id: str, session: AsyncSession) -> OrganizationMember:
+    membership = await session.scalar(select(OrganizationMember).where(
+        OrganizationMember.user_id == user_id,
+        OrganizationMember.organization_id == organization_id,
+    ))
+    if membership is None:
+        raise HTTPException(status_code=404, detail="Organization was not found for this account.")
+    return membership
 
 def _contract_json(contract: Contract) -> dict:
     return {
@@ -112,11 +122,10 @@ async def create_contract(
         expiry_date=body.expiry_date, renewal_date=body.renewal_date,
         notice_period_days=body.notice_period_days, status="DRAFT", updated_at=now,
     )
-    audit = AuditLog(
+    session.add_all([contract, AuditLog(
         id=str(uuid4()), organization_id=selected_organization, actor_user_id=user.id,
         action="CONTRACT_CREATED", entity_type="CONTRACT", entity_id=contract.id,
-    )
-    session.add_all([contract, audit])
+    )])
     await session.commit()
     await session.refresh(contract)
     return _contract_json(contract)
@@ -135,23 +144,17 @@ async def update_contract(
     if "title" in changes and body.title is None:
         raise HTTPException(status_code=422, detail="Contract title cannot be null.")
     selected_organization = await _organization_id(user.id, organization_id, session)
-    membership = await session.scalar(select(OrganizationMember).where(
-        OrganizationMember.user_id == user.id,
-        OrganizationMember.organization_id == selected_organization,
-    ))
-    if membership is None or membership.role not in EDIT_ROLES:
+    membership = await _membership(user.id, selected_organization, session)
+    if membership.role not in EDIT_ROLES:
         raise HTTPException(status_code=404, detail="Contract was not found for this account.")
     contract = await session.scalar(select(Contract).where(
         Contract.id == contract_id, Contract.organization_id == selected_organization
     ))
     if contract is None:
         raise HTTPException(status_code=404, detail="Contract was not found.")
-    changed_fields = sorted(changes)
     for field in changes:
         value = getattr(body, field)
-        if field == "title":
-            value = value.strip()
-        setattr(contract, field, value)
+        setattr(contract, field, value.strip() if field == "title" else value)
     contract.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
     session.add(AuditLog(
         id=str(uuid4()), organization_id=selected_organization, actor_user_id=user.id,
@@ -159,9 +162,58 @@ async def update_contract(
         metadata_json={"changedFields": [
             {"expiry_date": "expiryDate", "renewal_date": "renewalDate",
              "notice_period_days": "noticePeriodDays"}.get(field, field)
-            for field in changed_fields
+            for field in sorted(changes)
         ]},
     ))
     await session.commit()
     await session.refresh(contract)
     return _contract_json(contract)
+
+@router.post("/{contract_id}/archive")
+async def archive_contract(
+    contract_id: str,
+    organization_id: str | None = Header(default=None, alias="X-Organization-Id"),
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+):
+    selected_organization = await _organization_id(user.id, organization_id, session)
+    membership = await _membership(user.id, selected_organization, session)
+    if membership.role not in ADMIN_ROLES:
+        raise HTTPException(status_code=404, detail="Contract was not found for this account.")
+    contract = await session.scalar(select(Contract).where(
+        Contract.id == contract_id, Contract.organization_id == selected_organization
+    ))
+    if contract is None:
+        raise HTTPException(status_code=404, detail="Contract was not found.")
+    if contract.status == "ARCHIVED":
+        return {"id": contract.id, "status": "ARCHIVED"}
+    contract.status = "ARCHIVED"
+    contract.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
+    session.add(AuditLog(
+        id=str(uuid4()), organization_id=selected_organization, actor_user_id=user.id,
+        action="CONTRACT_ARCHIVED", entity_type="CONTRACT", entity_id=contract.id,
+    ))
+    await session.commit()
+    await session.refresh(contract)
+    return {"id": contract.id, "title": contract.title, "status": contract.status, "updatedAt": contract.updated_at}
+
+@router.get("/audit-logs")
+async def list_audit_logs(
+    limit: int = Query(default=50, ge=1, le=100),
+    organization_id: str | None = Header(default=None, alias="X-Organization-Id"),
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+):
+    selected_organization = await _organization_id(user.id, organization_id, session)
+    membership = await _membership(user.id, selected_organization, session)
+    if membership.role not in ADMIN_ROLES:
+        raise HTTPException(status_code=404, detail="Audit history was not found for this account.")
+    entries = (await session.scalars(
+        select(AuditLog).where(AuditLog.organization_id == selected_organization)
+        .order_by(AuditLog.created_at.desc()).limit(limit)
+    )).all()
+    return [{
+        "id": item.id, "actorUserId": item.actor_user_id, "action": item.action,
+        "entityType": item.entity_type, "entityId": item.entity_id,
+        "metadata": item.metadata_json, "createdAt": item.created_at,
+    } for item in entries]
