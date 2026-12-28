@@ -6,7 +6,7 @@ import { useParams, useRouter } from "next/navigation";
 const API = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:3001/api/v1";
 type Session = { accessToken: string; refreshToken: string; user: { fullName: string; email: string } };
 type Version = { id: string; version: number; fileName: string; processingStatus: string; createdAt: string };
-type Contract = { id: string; title: string; counterparty?: string | null; status: string; versions: Version[] };
+type Contract = { id: string; title: string; counterparty?: string | null; expiryDate?: string | null; renewalDate?: string | null; noticePeriodDays?: number | null; status: string; versions: Version[] };
 type Clause = { id: string; sequence: number; text: string; category: string; reviewStatus: string };
 type Suggestion = { id: string; sequence: number; category: string; matchedEvidence: string; status: string };
 type AuditRecord = { id: string; actorUserId: string; action: string; entityType: string; entityId: string; createdAt: string };
@@ -100,6 +100,23 @@ export default function ContractReviewPage() {
     finally { setBusy(false); }
   }
 
+  async function updateContractDates(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!session || !contract) return;
+    const form = new FormData(event.currentTarget);
+    const expiryDate = String(form.get("expiryDate") || "");
+    const renewalDate = String(form.get("renewalDate") || "");
+    const noticeValue = String(form.get("noticePeriodDays") || "");
+    const body = { ...(expiryDate ? { expiryDate } : {}), ...(renewalDate ? { renewalDate } : {}), ...(noticeValue !== "" ? { noticePeriodDays: Number(noticeValue) } : {}) };
+    if (!Object.keys(body).length) { setError("Enter at least one date or notice period."); return; }
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const updated = await request("/contracts/" + contractId, { method: "PATCH", body: JSON.stringify(body) }, session.accessToken);
+      setContract(current => current ? { ...current, ...updated } : current);
+      setNotice("Contract dates and notice period saved.");
+    } catch (e) { setError(e instanceof Error ? e.message : "Could not update contract dates."); }
+    finally { setBusy(false); }
+  }
   async function uploadVersion(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!session || !selectedFile) return;
@@ -153,6 +170,14 @@ export default function ContractReviewPage() {
   return <main className="app"><aside className="sidebar"><a className="logo" href="/">CLAUSELY</a><p className="eyebrow">CONTRACT WORKSPACE</p><nav aria-label="Contract navigation"><a className="nav" href="/">Overview</a><a className="nav active" href="#review">Clause review</a></nav><div className="profile"><span className="muted">{session?.user.email}</span><a href="/">Return to contracts</a></div></aside><section className="main" id="review">
     <header className="top"><div><p className="eyebrow">CONTRACT / REVIEW</p><h1>{contract.title}</h1><p className="muted">{contract.counterparty || "Counterparty not specified"} · {contract.status.replaceAll("_"," ")}</p></div><a className="button-link" href="/">All contracts</a></header>
     {error && <p className="error" role="alert">{error}</p>}{notice && <p className="success" role="status">{notice}</p>}
+    <section className="panel"><div className="section-head"><div><h3>Renewal and notice tracking</h3><p>Record dates supplied by your contract team. These fields are administrative reminders, not legal interpretation.</p></div></div>
+      <form className="form" onSubmit={updateContractDates}>
+        <label>Expiry date<input type="date" name="expiryDate" defaultValue={contract.expiryDate?.slice(0,10) || ""} /></label>
+        <label>Renewal date<input type="date" name="renewalDate" defaultValue={contract.renewalDate?.slice(0,10) || ""} /></label>
+        <label>Notice period (days)<input type="number" name="noticePeriodDays" min="0" max="3650" step="1" defaultValue={contract.noticePeriodDays ?? ""} /></label>
+        <button className="primary" disabled={busy}>Save contract dates</button>
+      </form>
+    </section>
     <section className="panel"><div className="section-head"><div><h3>Document versions</h3><p>Choose a processed PDF version to inspect its extracted content.</p></div><span className="tag">{processing || "NO VERSION"}</span></div>
       <form className="form upload-form" onSubmit={uploadVersion}>
         <label>Upload a new PDF version<input type="file" accept="application/pdf,.pdf" onChange={e=>setSelectedFile(e.target.files?.[0]||null)} required /></label>
