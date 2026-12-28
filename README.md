@@ -44,7 +44,7 @@ The initial health endpoint is `GET /api/v1/health`.
 ## Repository layout
 
 - `backend/` — NestJS API, Prisma schema, and tests
-- `apps/web/` — planned Next.js client
+- `web/` — Next.js + TypeScript web client
 - `apps/mobile/` — planned Expo client
 - `packages/shared-types/` — planned shared API contracts
 - `docs/` — architecture, decisions, and delivery notes
@@ -64,4 +64,9 @@ No license has been selected yet. Until a license is added, standard copyright a
 - [Security hardening checklist](docs/security-hardening-checklist.md)
 - [AI-assisted maintenance and cleanup prompt](docs/ai-assisted-maintenance.md)
 
-The web and mobile clients are planned; the UX specification records the required journeys and patterns without implying those screens are already implemented. Configure exact browser origins with CORS_ORIGINS before connecting a web client.
+The web client now includes a working sign-in/registration flow and an API-connected first workspace screen. The mobile client remains planned. Configure CORS_ORIGINS to include the web origin before local browser use.
+
+
+## Web client
+
+See [web/README.md](web/README.md) for setup. Copy `web/.env.example` to `web/.env.local`, install dependencies in `web/`, and run `npm run dev`. The API must be running and its CORS allowlist must include `http://localhost:3000`.
