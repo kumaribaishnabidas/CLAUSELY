@@ -18,7 +18,7 @@ npm run start:document-worker
 The worker polls PostgreSQL for pending contract versions, claims each version before processing, reads the file from `CONTRACT_STORAGE_DIR`, and extracts searchable text from the PDF. It stores the extracted text, processing timestamp, and status on the contract version. A `PROCESSING` record whose `updatedAt` is older than the configured stale threshold is eligible for another claim, allowing work interrupted by a worker crash or forced shutdown to resume. The conditional claim prevents two workers from successfully claiming the same current record.
 
 - Successful extraction sets the version to `COMPLETED`.
-- If all versions have completed, the contract moves from `PROCESSING` to `READY_FOR_REVIEW`.
+- The contract remains `PROCESSING` while any version is pending or processing. Once all versions finish, it moves to `FAILED` if at least one version failed; it moves to `READY_FOR_REVIEW` only when every version completed successfully.
 - Invalid, unreadable, or text-free PDFs are marked `FAILED`; the error is stored on the version.
 - Scanned image-only PDFs need OCR. OCR is not part of this worker.
 - The worker can run as a separate process/container and uses the same PostgreSQL database and persistent document volume as the API.
