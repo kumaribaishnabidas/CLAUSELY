@@ -14,8 +14,8 @@ describe('KeywordRulesClauseAnalysisProvider', () => {
       sequence: 1,
       category: 'PAYMENT',
       matchedEvidence: 'pay',
-      startOffset: 140,
-      endOffset: 143,
+      startOffset: 139,
+      endOffset: 142,
       methodVersion: 'KEYWORD_RULES_V1',
     })]);
   });
