@@ -18,7 +18,7 @@ import { ContractStatus } from '@prisma/client';
 import { Throttle } from '@nestjs/throttler';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
-import { IsIn, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import { IsDateString, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min, MinLength } from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthenticatedRequest, JwtAccessGuard } from '../auth/jwt-access.guard';
 import { ContractDocumentService } from './contract-document.service';
@@ -34,6 +34,20 @@ class UpdateContractDto {
   @IsString()
   @MaxLength(200)
   counterparty?: string;
+
+  @IsOptional()
+  @IsDateString()
+  expiryDate?: string;
+
+  @IsOptional()
+  @IsDateString()
+  renewalDate?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(3650)
+  noticePeriodDays?: number;
 }
 
 class ReviewClauseDto {
@@ -74,6 +88,20 @@ class CreateContractDto {
   @IsString()
   @MaxLength(200)
   counterparty?: string;
+
+  @IsOptional()
+  @IsDateString()
+  expiryDate?: string;
+
+  @IsOptional()
+  @IsDateString()
+  renewalDate?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(3650)
+  noticePeriodDays?: number;
 }
 
 @Controller('contracts')
@@ -169,6 +197,9 @@ export class ContractsController {
           organizationId,
           title: body.title.trim(),
           counterparty: body.counterparty?.trim(),
+          expiryDate: body.expiryDate ? new Date(`${body.expiryDate.slice(0, 10)}T00:00:00.000Z`) : undefined,
+          renewalDate: body.renewalDate ? new Date(`${body.renewalDate.slice(0, 10)}T00:00:00.000Z`) : undefined,
+          noticePeriodDays: body.noticePeriodDays,
         },
       });
       await tx.auditLog.create({
@@ -191,7 +222,7 @@ export class ContractsController {
     @Body() body: UpdateContractDto,
     @Headers('x-organization-id') organizationHeader?: string,
   ) {
-    if (body.title === undefined && body.counterparty === undefined) {
+    if (body.title === undefined && body.counterparty === undefined && body.expiryDate === undefined && body.renewalDate === undefined && body.noticePeriodDays === undefined) {
       throw new BadRequestException('At least one contract field must be supplied.');
     }
     const organizationId = await this.organizationIdFor(req.user.id, organizationHeader);
@@ -217,6 +248,9 @@ export class ContractsController {
           ...(body.counterparty !== undefined
             ? { counterparty: body.counterparty.trim() || null }
             : {}),
+          ...(body.expiryDate !== undefined ? { expiryDate: new Date(`${body.expiryDate.slice(0, 10)}T00:00:00.000Z`) } : {}),
+          ...(body.renewalDate !== undefined ? { renewalDate: new Date(`${body.renewalDate.slice(0, 10)}T00:00:00.000Z`) } : {}),
+          ...(body.noticePeriodDays !== undefined ? { noticePeriodDays: body.noticePeriodDays } : {}),
         },
       });
       await tx.auditLog.create({
@@ -230,6 +264,9 @@ export class ContractsController {
             changedFields: [
               ...(body.title !== undefined ? ['title'] : []),
               ...(body.counterparty !== undefined ? ['counterparty'] : []),
+              ...(body.expiryDate !== undefined ? ['expiryDate'] : []),
+              ...(body.renewalDate !== undefined ? ['renewalDate'] : []),
+              ...(body.noticePeriodDays !== undefined ? ['noticePeriodDays'] : []),
             ],
           },
         },
