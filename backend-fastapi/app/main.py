@@ -3,6 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.settings import settings
 from app.auth import router as auth_router
+from app.contracts import router as contracts_router
 
 app = FastAPI(
     title="CLAUSELY API",
@@ -26,3 +27,4 @@ async def health() -> dict[str, str]:
     return {"status": "ok", "service": "clausely-api", "runtime": "python"}
 
 app.include_router(auth_router)
+app.include_router(contracts_router)
