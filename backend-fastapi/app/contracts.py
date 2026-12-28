@@ -1,16 +1,18 @@
 import secrets
+import re
 from datetime import date, datetime, timezone
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-from sqlalchemy import select
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.auth import get_current_user
 from app.database import get_session
-from app.models import AuditLog, Contract, ContractVersion, OrganizationMember, User
+from app.models import AuditLog, Contract, ContractClause, ContractVersion, OrganizationMember, User
 
 router = APIRouter(prefix="/api/v1/contracts", tags=["contracts"])
 VALID_STATUSES = {"DRAFT", "PROCESSING", "READY_FOR_REVIEW", "ACTIVE", "ARCHIVED", "FAILED"}
@@ -280,4 +282,154 @@ async def get_contract_version_text(
         "totalCharacters": total,
         "text": version.extracted_text[offset:offset + limit],
         "hasMore": offset + limit < total,
+    }
+
+
+CLAUSE_CATEGORIES = {
+    "PAYMENT", "TERMINATION", "CONFIDENTIALITY", "LIABILITY",
+    "INDEMNIFICATION", "INTELLECTUAL_PROPERTY", "DATA_PROTECTION",
+    "GOVERNING_LAW", "RENEWAL", "GENERAL",
+}
+
+
+def _segment_paragraphs(source: str) -> list[dict]:
+    segments = []
+    for match in re.finditer(r"\\S[\\s\\S]*?(?=\\r?\\n[ \\t]*\\r?\\n|$)", source):
+        start = match.start()
+        end = match.end()
+        while end > start and source[end - 1].isspace():
+            end -= 1
+        if end > start:
+            segments.append({
+                "sequence": len(segments) + 1,
+                "text": source[start:end],
+                "start_offset": start,
+                "end_offset": end,
+            })
+    return segments
+
+
+@router.get("/{contract_id}/versions/{version_id}/clauses")
+async def list_version_clauses(
+    contract_id: str,
+    version_id: str,
+    offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=100, ge=1, le=500),
+    organization_id: str | None = Header(default=None, alias="X-Organization-Id"),
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+):
+    selected_organization = await _organization_id(user.id, organization_id, session)
+    version = await session.scalar(
+        select(ContractVersion)
+        .join(Contract, Contract.id == ContractVersion.contract_id)
+        .where(
+            Contract.id == contract_id,
+            Contract.organization_id == selected_organization,
+            ContractVersion.id == version_id,
+        )
+    )
+    if version is None:
+        raise HTTPException(status_code=404, detail="Contract version was not found.")
+
+    existing_count = await session.scalar(
+        select(func.count()).select_from(ContractClause).where(
+            ContractClause.contract_version_id == version.id
+        )
+    )
+    if not existing_count and version.processing_status == "COMPLETED" and version.extracted_text:
+        segments = _segment_paragraphs(version.extracted_text)
+        if segments:
+            session.add_all([
+                ContractClause(
+                    id=str(uuid4()), contract_version_id=version.id,
+                    sequence=item["sequence"], text=item["text"],
+                    start_offset=item["start_offset"], end_offset=item["end_offset"],
+                )
+                for item in segments
+            ])
+            try:
+                await session.commit()
+            except IntegrityError:
+                await session.rollback()
+
+    total = await session.scalar(
+        select(func.count()).select_from(ContractClause).where(
+            ContractClause.contract_version_id == version.id
+        )
+    ) or 0
+    clauses = (await session.scalars(
+        select(ContractClause)
+        .where(ContractClause.contract_version_id == version.id)
+        .order_by(ContractClause.sequence.asc())
+        .offset(offset).limit(limit)
+    )).all()
+    return {
+        "versionId": version.id,
+        "processingStatus": version.processing_status,
+        "clauses": [{
+            "id": item.id, "sequence": item.sequence, "text": item.text,
+            "startOffset": item.start_offset, "endOffset": item.end_offset,
+            "category": item.category, "reviewStatus": item.review_status,
+            "reviewedByUserId": item.reviewed_by_user_id,
+            "reviewedAt": item.reviewed_at, "createdAt": item.created_at,
+            "updatedAt": item.updated_at,
+        } for item in clauses],
+        "total": total, "offset": offset, "limit": limit,
+        "nextOffset": offset + len(clauses) if offset + len(clauses) < total else None,
+    }
+
+
+@router.patch("/{contract_id}/versions/{version_id}/clauses/{clause_id}/review")
+async def review_contract_clause(
+    contract_id: str,
+    version_id: str,
+    clause_id: str,
+    body: dict,
+    organization_id: str | None = Header(default=None, alias="X-Organization-Id"),
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+):
+    category = body.get("category")
+    review_status = body.get("reviewStatus")
+    if set(body) != {"category", "reviewStatus"} or category not in CLAUSE_CATEGORIES or review_status not in {"CONFIRMED", "REJECTED"}:
+        raise HTTPException(status_code=422, detail="A valid category and reviewStatus are required.")
+    selected_organization = await _organization_id(user.id, organization_id, session)
+    membership = await _membership(user.id, selected_organization, session)
+    if membership.role not in EDIT_ROLES:
+        raise HTTPException(status_code=404, detail="Contract was not found for this account.")
+    clause = await session.scalar(
+        select(ContractClause)
+        .join(ContractVersion, ContractVersion.id == ContractClause.contract_version_id)
+        .join(Contract, Contract.id == ContractVersion.contract_id)
+        .where(
+            Contract.id == contract_id,
+            Contract.organization_id == selected_organization,
+            ContractVersion.id == version_id,
+            ContractClause.id == clause_id,
+        )
+    )
+    if clause is None:
+        raise HTTPException(status_code=404, detail="Clause was not found.")
+    clause.category = category
+    clause.review_status = review_status
+    clause.reviewed_by_user_id = user.id
+    clause.reviewed_at = datetime.now(timezone.utc).replace(tzinfo=None)
+    clause.updated_at = clause.reviewed_at
+    session.add(AuditLog(
+        id=str(uuid4()), organization_id=selected_organization, actor_user_id=user.id,
+        action="CONTRACT_CLAUSE_REVIEWED", entity_type="CONTRACT_CLAUSE",
+        entity_id=clause.id,
+        metadata_json={"category": category, "reviewStatus": review_status,
+                       "contractId": contract_id, "contractVersionId": version_id},
+    ))
+    await session.commit()
+    await session.refresh(clause)
+    return {
+        "id": clause.id, "sequence": clause.sequence, "text": clause.text,
+        "startOffset": clause.start_offset, "endOffset": clause.end_offset,
+        "category": clause.category, "reviewStatus": clause.review_status,
+        "reviewedByUserId": clause.reviewed_by_user_id,
+        "reviewedAt": clause.reviewed_at, "createdAt": clause.created_at,
+        "updatedAt": clause.updated_at,
     }
