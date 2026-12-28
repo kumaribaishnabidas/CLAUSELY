@@ -294,7 +294,7 @@ CLAUSE_CATEGORIES = {
 
 def _segment_paragraphs(source: str) -> list[dict]:
     segments = []
-    for match in re.finditer(r"\\S[\\s\\S]*?(?=\\r?\\n[ \\t]*\\r?\\n|$)", source):
+    for match in re.finditer(r"\S[\s\S]*?(?=\r?\n[ \t]*\r?\n|$)", source):
         start = match.start()
         end = match.end()
         while end > start and source[end - 1].isspace():
