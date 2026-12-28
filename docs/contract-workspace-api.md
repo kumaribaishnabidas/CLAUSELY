@@ -33,4 +33,4 @@ Only OWNER and ADMIN members can archive a contract. Archiving changes its statu
 
 ## Security note
 
-These endpoints enforce organization membership and role checks at the API layer. They do not yet provide a complete audit-log implementation; production rollout should record actor, organization, contract, action, and timestamp for each change.
+These endpoints enforce organization membership and role checks at the API layer. Contract creation, metadata updates, and archiving each write an `AuditLog` record in the same database transaction as the contract change. Each record stores the organization, actor user ID, action, entity type, entity ID, and timestamp. Update records also list the changed field names; they do not copy contract text into audit metadata. An audit-log read/export endpoint and retention policy are not included yet.
