@@ -13,8 +13,10 @@ Python 3.12, FastAPI, Pydantic v2, SQLAlchemy 2, Alembic, PostgreSQL 16, Redis, 
 - PATCH /api/v1/contracts/{contract_id}: update contract metadata for OWNER, ADMIN, or REVIEWER; audit changed fields transactionally.
 - POST /api/v1/contracts/{contract_id}/archive: OWNER/ADMIN only, idempotent, retains versions, and records CONTRACT_ARCHIVED once.
 - GET /api/v1/contracts/audit-logs: OWNER/ADMIN only, newest-first, limit 1–100.
+- GET /api/v1/contracts/{contract_id}/versions: organization-scoped version listing, newest version first, offset/limit pagination.
+- GET /api/v1/contracts/{contract_id}/versions/{version_id}/text: organization-scoped extracted-text retrieval with bounded character offset/limit and processing-state checks.
 
-Organization selection uses X-Organization-Id when a user belongs to multiple workspaces. The Python service maps existing Prisma tables. Upload, extraction, clause review, suggestions, and renewal operations remain on NestJS.
+Organization selection uses X-Organization-Id when a user belongs to multiple workspaces. The Python service maps existing Prisma tables. PDF upload, extraction processing, clause segmentation/review, suggestions, and renewal schedule operations remain on NestJS. The Python version/text endpoints read existing mapped ContractVersion records; they do not perform file upload or extraction.
 
 ## Migration safeguards
 
