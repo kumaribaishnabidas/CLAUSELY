@@ -19,13 +19,14 @@ This checklist is not a certification. Mark items complete only with code and te
 - [ ] Treat extracted text as untrusted prompt input; test prompt-injection and data-exfiltration defenses.
 ## API and browser controls
 - [x] API adds baseline security headers including nosniff, frame denial, referrer policy, permissions policy, and a restrictive API content policy.
+- [x] Next.js web client adds CSP, nosniff, frame denial, referrer policy, permissions policy and production-only HSTS; validate the policy against the final deployment origin.
 - [x] CORS uses an exact comma-separated origin allowlist from CORS_ORIGINS; wildcard credentials are not enabled.
 - [ ] Replace in-memory throttling with a shared Redis-backed store before horizontal scaling.
 - [ ] Disable debug mode and return generic internal errors in production.
 - [ ] Protect or disable interactive API docs in production as appropriate.
 - [ ] Verify TLS termination and trusted proxy configuration.
 ## Secrets and infrastructure
-- [ ] Keep environment files and API keys out of Git; scan current tree and Git history.
+- [x] Environment files are ignored and Gitleaks CI scans repository content/history; continue rotating any externally exposed credentials.
 - [ ] Use a production secret manager and rotate exposed credentials.
 - [ ] Encrypt backups and object storage; test restoration.
 - [ ] Use least-privilege database and storage identities.
