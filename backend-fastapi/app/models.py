@@ -38,3 +38,34 @@ class RefreshSession(Base):
     expires_at: Mapped[datetime] = mapped_column("expiresAt", DateTime)
     revoked_at: Mapped[datetime | None] = mapped_column("revokedAt", DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column("createdAt", DateTime, server_default=func.now())
+
+from sqlalchemy import Enum as SAEnum
+from sqlalchemy.orm import relationship
+
+class Contract(Base):
+    __tablename__ = "Contract"
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    organization_id: Mapped[str] = mapped_column("organizationId", ForeignKey("Organization.id", ondelete="CASCADE"))
+    title: Mapped[str] = mapped_column(String)
+    counterparty: Mapped[str | None] = mapped_column(String, nullable=True)
+    expiry_date: Mapped[datetime | None] = mapped_column("expiryDate", DateTime(timezone=True), nullable=True)
+    renewal_date: Mapped[datetime | None] = mapped_column("renewalDate", DateTime(timezone=True), nullable=True)
+    notice_period_days: Mapped[int | None] = mapped_column("noticePeriodDays", nullable=True)
+    status: Mapped[str] = mapped_column(SAEnum("DRAFT", "PROCESSING", "READY_FOR_REVIEW", "ACTIVE", "ARCHIVED", "FAILED", name="ContractStatus"), default="DRAFT")
+    created_at: Mapped[datetime] = mapped_column("createdAt", DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column("updatedAt", DateTime(timezone=True), server_default=func.now())
+    versions: Mapped[list["ContractVersion"]] = relationship(back_populates="contract", order_by="ContractVersion.version.desc()")
+
+class ContractVersion(Base):
+    __tablename__ = "ContractVersion"
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    contract_id: Mapped[str] = mapped_column("contractId", ForeignKey("Contract.id", ondelete="CASCADE"))
+    version: Mapped[int] = mapped_column()
+    file_name: Mapped[str] = mapped_column("fileName", String)
+    storage_key: Mapped[str] = mapped_column("storageKey", String)
+    mime_type: Mapped[str] = mapped_column("mimeType", String)
+    checksum: Mapped[str | None] = mapped_column(String, nullable=True)
+    processing_status: Mapped[str] = mapped_column("processingStatus", SAEnum("PENDING", "PROCESSING", "COMPLETED", "FAILED", name="DocumentProcessingStatus"), default="PENDING")
+    processed_at: Mapped[datetime | None] = mapped_column("processedAt", DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column("createdAt", DateTime(timezone=True), server_default=func.now())
+    contract: Mapped[Contract] = relationship(back_populates="versions")
