@@ -5,6 +5,7 @@ from uuid import uuid4
 
 import jwt
 from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pwdlib import PasswordHash
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
@@ -16,6 +17,7 @@ from app.schemas import LoginRequest, RegisterRequest, RefreshRequest
 from app.settings import settings
 
 router = APIRouter(prefix="/api/v1/auth", tags=["authentication"])
+bearer_scheme = HTTPBearer(auto_error=False)
 password_hasher = PasswordHash.recommended()
 ACCESS_SECONDS = settings.access_token_minutes * 60
 
@@ -107,3 +109,20 @@ async def logout(body: RefreshRequest, session: AsyncSession = Depends(get_sessi
     except HTTPException:
         await session.rollback()
     return {"success": True}
+
+async def get_current_user(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+    session: AsyncSession = Depends(get_session),
+) -> User:
+    if credentials is None or credentials.scheme.lower() != "bearer":
+        raise HTTPException(status_code=401, detail="Authentication is required.", headers={"WWW-Authenticate": "Bearer"})
+    try:
+        payload = jwt.decode(credentials.credentials, settings.jwt_access_secret, algorithms=[settings.jwt_algorithm])
+    except jwt.PyJWTError as exc:
+        raise HTTPException(status_code=401, detail="Access token is invalid or expired.", headers={"WWW-Authenticate": "Bearer"}) from exc
+    if payload.get("type") != "access" or not payload.get("sub"):
+        raise HTTPException(status_code=401, detail="Access token is invalid.")
+    user = await session.get(User, payload["sub"])
+    if user is None:
+        raise HTTPException(status_code=401, detail="User account is unavailable.")
+    return user
