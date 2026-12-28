@@ -1,0 +1,36 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: clausely-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: clausely
+      POSTGRES_PASSWORD: clausely_dev
+      POSTGRES_DB: clausely
+    ports:
+      - "5433:5432"
+    volumes:
+      - clausely_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U clausely -d clausely"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: clausely-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - clausely_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  clausely_postgres_data:
+  clausely_redis_data:
