@@ -49,8 +49,8 @@ async function processNextDocument(): Promise<boolean> {
     }
 
     const clauses = segmentParagraphs(extractedText);
-    // Run analysis before opening the database transaction. A future remote provider
-    // must not hold database locks while waiting on network I/O.
+    // Run analysis before opening the database transaction so remote inference never
+    // holds database locks while waiting on network I/O.
     const providerSuggestions = await clauseAnalysisProvider.analyze(clauses);
     const suggestions = validateClauseAnalysisSuggestions(clauses, providerSuggestions);
 
