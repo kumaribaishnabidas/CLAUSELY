@@ -82,6 +82,15 @@ async function processNextDocument(): Promise<boolean> {
         existingClauses.map((clause) => [clause.sequence, clause]),
       );
       const currentSequences = clauses.map((clause) => clause.sequence);
+      const changedSequences = clauses
+        .filter((clause) => {
+          const existing = existingBySequence.get(clause.sequence);
+          return !existing ||
+            existing.text !== clause.text ||
+            existing.startOffset !== clause.startOffset ||
+            existing.endOffset !== clause.endOffset;
+        })
+        .map((clause) => clause.sequence);
       await tx.contractClause.deleteMany({
         where: {
           contractVersionId: candidate.id,
@@ -120,7 +129,13 @@ async function processNextDocument(): Promise<boolean> {
       // Keep accepted/rejected decisions across safe retries. Only pending suggestions
       // are regenerated from the immutable uploaded version.
       await tx.clauseAnalysisSuggestion.deleteMany({
-        where: { contractVersionId: candidate.id, status: 'PENDING' },
+        where: {
+          contractVersionId: candidate.id,
+          OR: [
+            { status: 'PENDING' },
+            ...(changedSequences.length > 0 ? [{ sequence: { in: changedSequences } }] : []),
+          ],
+        },
       });
       if (suggestions.length > 0) {
         await tx.clauseAnalysisSuggestion.createMany({
