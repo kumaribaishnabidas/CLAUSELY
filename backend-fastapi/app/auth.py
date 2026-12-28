@@ -37,7 +37,7 @@ async def _issue_tokens(session: AsyncSession, user: User) -> dict:
         expires_at=datetime.now(timezone.utc) + timedelta(days=settings.refresh_token_days),
     ))
     await session.commit()
-    return {"access_token": access, "refresh_token": refresh, "tokenType": "Bearer", "expiresIn": ACCESS_SECONDS}
+    return {"accessToken": access, "refreshToken": refresh, "tokenType": "Bearer", "expiresIn": ACCESS_SECONDS}
 
 def _decode_refresh(token: str) -> dict:
     try:
