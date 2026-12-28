@@ -1,42 +1,73 @@
+import secrets
+from datetime import date, datetime, timezone
+from uuid import uuid4
+
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.auth import get_current_user
 from app.database import get_session
-from app.models import Contract, OrganizationMember, User
+from app.models import AuditLog, Contract, OrganizationMember, User
 
 router = APIRouter(prefix="/api/v1/contracts", tags=["contracts"])
 VALID_STATUSES = {"DRAFT", "PROCESSING", "READY_FOR_REVIEW", "ACTIVE", "ARCHIVED", "FAILED"}
+EDIT_ROLES = {"OWNER", "ADMIN", "REVIEWER"}
 
-async def _organization_id(
-    user_id: str,
-    requested_id: str | None,
-    session: AsyncSession,
-) -> str:
+class ContractWrite(BaseModel):
+    model_config = ConfigDict(alias_generator=lambda value: value.split("_")[0] + "".join(part.capitalize() for part in value.split("_")[1:]), populate_by_name=True, extra="forbid")
+    title: str | None = Field(default=None, min_length=2, max_length=200)
+    counterparty: str | None = Field(default=None, max_length=200)
+    expiry_date: date | None = None
+    renewal_date: date | None = None
+    notice_period_days: int | None = Field(default=None, ge=0, le=3650)
+
+    @field_validator("title")
+    @classmethod
+    def title_not_blank(cls, value):
+        if value is not None and not value.strip():
+            raise ValueError("Title must not be blank.")
+        return value
+
+    @field_validator("counterparty")
+    @classmethod
+    def normalize_counterparty(cls, value):
+        return value.strip() if value and value.strip() else None
+
+async def _organization_id(user_id: str, requested_id: str | None, session: AsyncSession) -> str:
     if requested_id and requested_id.strip():
-        membership = await session.scalar(
-            select(OrganizationMember).where(
-                OrganizationMember.user_id == user_id,
-                OrganizationMember.organization_id == requested_id.strip(),
-            )
-        )
+        membership = await session.scalar(select(OrganizationMember).where(
+            OrganizationMember.user_id == user_id,
+            OrganizationMember.organization_id == requested_id.strip(),
+        ))
         if membership is None:
             raise HTTPException(status_code=404, detail="Organization was not found for this account.")
         return membership.organization_id
-
     memberships = (await session.scalars(
-        select(OrganizationMember)
-        .where(OrganizationMember.user_id == user_id)
-        .order_by(OrganizationMember.created_at.asc())
-        .limit(2)
+        select(OrganizationMember).where(OrganizationMember.user_id == user_id)
+        .order_by(OrganizationMember.created_at.asc()).limit(2)
     )).all()
     if not memberships:
         raise HTTPException(status_code=404, detail="No organization is associated with this account.")
     if len(memberships) > 1:
         raise HTTPException(status_code=400, detail="Select an organization using the X-Organization-Id header.")
     return memberships[0].organization_id
+
+def _contract_json(contract: Contract) -> dict:
+    return {
+        "id": contract.id,
+        "organizationId": contract.organization_id,
+        "title": contract.title,
+        "counterparty": contract.counterparty,
+        "expiryDate": contract.expiry_date,
+        "renewalDate": contract.renewal_date,
+        "noticePeriodDays": contract.notice_period_days,
+        "status": contract.status,
+        "createdAt": contract.created_at,
+        "updatedAt": contract.updated_at,
+    }
 
 @router.get("")
 async def list_contracts(
@@ -48,34 +79,89 @@ async def list_contracts(
     if status and status not in VALID_STATUSES:
         raise HTTPException(status_code=400, detail="The supplied contract status is invalid.")
     selected_organization = await _organization_id(user.id, organization_id, session)
-    statement = (
-        select(Contract)
-        .where(Contract.organization_id == selected_organization)
-        .options(selectinload(Contract.versions))
-        .order_by(Contract.updated_at.desc())
-    )
+    statement = select(Contract).where(Contract.organization_id == selected_organization).options(
+        selectinload(Contract.versions)
+    ).order_by(Contract.updated_at.desc())
     if status:
         statement = statement.where(Contract.status == status)
     contracts = (await session.scalars(statement)).all()
     return [{
-        "id": contract.id,
-        "organizationId": contract.organization_id,
-        "title": contract.title,
-        "counterparty": contract.counterparty,
-        "expiryDate": contract.expiry_date,
-        "renewalDate": contract.renewal_date,
-        "noticePeriodDays": contract.notice_period_days,
-        "status": contract.status,
-        "createdAt": contract.created_at,
-        "updatedAt": contract.updated_at,
+        **_contract_json(contract),
         "versions": [{
-            "id": version.id,
-            "version": version.version,
-            "fileName": version.file_name,
-            "mimeType": version.mime_type,
-            "checksum": version.checksum,
-            "processingStatus": version.processing_status,
-            "processedAt": version.processed_at,
+            "id": version.id, "version": version.version, "fileName": version.file_name,
+            "mimeType": version.mime_type, "checksum": version.checksum,
+            "processingStatus": version.processing_status, "processedAt": version.processed_at,
             "createdAt": version.created_at,
         } for version in contract.versions[:1]],
     } for contract in contracts]
+
+@router.post("", status_code=201)
+async def create_contract(
+    body: ContractWrite,
+    organization_id: str | None = Header(default=None, alias="X-Organization-Id"),
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+):
+    if body.title is None:
+        raise HTTPException(status_code=422, detail="A contract title is required.")
+    selected_organization = await _organization_id(user.id, organization_id, session)
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    contract = Contract(
+        id=secrets.token_urlsafe(18), organization_id=selected_organization,
+        title=body.title.strip(), counterparty=body.counterparty,
+        expiry_date=body.expiry_date, renewal_date=body.renewal_date,
+        notice_period_days=body.notice_period_days, status="DRAFT", updated_at=now,
+    )
+    audit = AuditLog(
+        id=str(uuid4()), organization_id=selected_organization, actor_user_id=user.id,
+        action="CONTRACT_CREATED", entity_type="CONTRACT", entity_id=contract.id,
+    )
+    session.add_all([contract, audit])
+    await session.commit()
+    await session.refresh(contract)
+    return _contract_json(contract)
+
+@router.patch("/{contract_id}")
+async def update_contract(
+    contract_id: str,
+    body: ContractWrite,
+    organization_id: str | None = Header(default=None, alias="X-Organization-Id"),
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+):
+    changes = body.model_fields_set
+    if not changes:
+        raise HTTPException(status_code=400, detail="At least one contract field must be supplied.")
+    if "title" in changes and body.title is None:
+        raise HTTPException(status_code=422, detail="Contract title cannot be null.")
+    selected_organization = await _organization_id(user.id, organization_id, session)
+    membership = await session.scalar(select(OrganizationMember).where(
+        OrganizationMember.user_id == user.id,
+        OrganizationMember.organization_id == selected_organization,
+    ))
+    if membership is None or membership.role not in EDIT_ROLES:
+        raise HTTPException(status_code=404, detail="Contract was not found for this account.")
+    contract = await session.scalar(select(Contract).where(
+        Contract.id == contract_id, Contract.organization_id == selected_organization
+    ))
+    if contract is None:
+        raise HTTPException(status_code=404, detail="Contract was not found.")
+    changed_fields = sorted(changes)
+    for field in changes:
+        value = getattr(body, field)
+        if field == "title":
+            value = value.strip()
+        setattr(contract, field, value)
+    contract.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
+    session.add(AuditLog(
+        id=str(uuid4()), organization_id=selected_organization, actor_user_id=user.id,
+        action="CONTRACT_UPDATED", entity_type="CONTRACT", entity_id=contract.id,
+        metadata_json={"changedFields": [
+            {"expiry_date": "expiryDate", "renewal_date": "renewalDate",
+             "notice_period_days": "noticePeriodDays"}.get(field, field)
+            for field in changed_fields
+        ]},
+    ))
+    await session.commit()
+    await session.refresh(contract)
+    return _contract_json(contract)
