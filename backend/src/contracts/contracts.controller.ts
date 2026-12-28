@@ -731,6 +731,58 @@ export class ContractsController {
     });
   }
 
+  @Get('renewals/upcoming')
+  async upcomingRenewals(
+    @Req() req: AuthenticatedRequest,
+    @Headers('x-organization-id') organizationHeader?: string,
+    @Query('days') daysQuery?: string,
+  ) {
+    const days = daysQuery === undefined ? 90 : Number(daysQuery);
+    if (!Number.isInteger(days) || days < 1 || days > 365) {
+      throw new BadRequestException('days must be a whole number from 1 through 365.');
+    }
+    const organizationId = await this.organizationIdFor(req.user.id, organizationHeader);
+    const today = new Date();
+    today.setUTCHours(0, 0, 0, 0);
+    const end = new Date(today);
+    end.setUTCDate(end.getUTCDate() + days);
+    const contracts = await this.prisma.contract.findMany({
+      where: {
+        organizationId,
+        status: { not: 'ARCHIVED' },
+        OR: [
+          { expiryDate: { lte: end } },
+          { renewalDate: { lte: end } },
+        ],
+      },
+      select: {
+        id: true,
+        title: true,
+        counterparty: true,
+        status: true,
+        expiryDate: true,
+        renewalDate: true,
+        noticePeriodDays: true,
+        updatedAt: true,
+      },
+      orderBy: [{ expiryDate: 'asc' }, { renewalDate: 'asc' }],
+      take: 200,
+    });
+    return {
+      windowDays: days,
+      asOf: today.toISOString(),
+      contracts: contracts.map((contract) => ({
+        ...contract,
+        expiryState: contract.expiryDate
+          ? (contract.expiryDate < today ? 'OVERDUE' : 'UPCOMING')
+          : null,
+        renewalState: contract.renewalDate
+          ? (contract.renewalDate < today ? 'OVERDUE' : 'UPCOMING')
+          : null,
+      })),
+    };
+  }
+
   @Get(':id')
   async getOne(
     @Req() req: AuthenticatedRequest,
