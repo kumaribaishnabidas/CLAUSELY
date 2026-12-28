@@ -7,14 +7,14 @@ def to_camel(value: str) -> str:
 class RegisterRequest(BaseModel):
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
     email: EmailStr
-    password: str = Field(min_length=12, max_length=128)
-    full_name: str = Field(min_length=2, max_length=120)
-    organization_name: str = Field(min_length=2, max_length=160)
+    password: str = Field(min_length=10, max_length=128)
+    full_name: str = Field(min_length=2, max_length=100)
+    organization_name: str = Field(min_length=2, max_length=120)
 
 class LoginRequest(BaseModel):
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
     email: EmailStr
-    password: str = Field(min_length=1, max_length=128)
+    password: str = Field(min_length=10, max_length=128)
 
 class RefreshRequest(BaseModel):
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
