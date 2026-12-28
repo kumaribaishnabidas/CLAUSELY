@@ -44,7 +44,7 @@ The API stores the reviewer account ID and review timestamp. It writes a `CONTRA
 
 ## Reprocessing and lifecycle
 
-Clause records are replaced transactionally when a version is successfully processed again. The unique constraint on `(contractVersionId, sequence)` prevents duplicate sequence numbers. Deleting a contract version cascades to its clause records. The worker regenerates only pending keyword suggestions; accepted and rejected suggestion decisions are retained when the same immutable uploaded version is safely reprocessed.
+Clause records are reconciled transactionally by sequence when a version is processed again. If a segment's text and source offsets are unchanged, its category and human review decision are retained. If the source segment changes, its category is reset to `UNCLASSIFIED` and its review state to `PENDING`, preventing an old decision from silently applying to changed text. Segments no longer present are removed, and the unique constraint on `(contractVersionId, sequence)` prevents duplicate sequence numbers. Deleting a contract version cascades to its clause records. The worker regenerates only pending keyword suggestions; accepted and rejected suggestion decisions are retained when the same immutable uploaded version is safely reprocessed.
 
 A version that has not completed extraction has no available clause segments. A failed extraction does not produce clauses. Scanned PDFs still need OCR before segmentation can run.
 
