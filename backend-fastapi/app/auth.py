@@ -56,8 +56,8 @@ async def register(body: RegisterRequest, session: AsyncSession = Depends(get_se
     existing = await session.scalar(select(User.id).where(User.email == email))
     if existing:
         raise HTTPException(status_code=409, detail="An account with this email already exists.")
-    user = User(id=secrets.token_urlsafe(18), email=email, password_hash=password_hasher.hash(body.password), full_name=body.full_name.strip())
-    organization = Organization(id=secrets.token_urlsafe(18), name=body.organization_name.strip())
+    user = User(id=secrets.token_urlsafe(18), email=email, password_hash=password_hasher.hash(body.password), full_name=body.full_name.strip(), updated_at=datetime.now(timezone.utc))
+    organization = Organization(id=secrets.token_urlsafe(18), name=body.organization_name.strip(), updated_at=datetime.now(timezone.utc))
     session.add_all([user, organization])
     session.add(OrganizationMember(id=secrets.token_urlsafe(18), user_id=user.id, organization_id=organization.id, role="OWNER"))
     try:
