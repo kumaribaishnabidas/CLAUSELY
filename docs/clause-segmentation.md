@@ -1,4 +1,4 @@
-# Clause segmentation
+# Clause segmentation and human review
 
 After a PDF's searchable text is extracted, the document worker performs deterministic paragraph segmentation and stores the resulting source-linked segments as `ContractClause` records.
 
@@ -9,11 +9,12 @@ A segment is a contiguous paragraph-like block from the extracted text. Each rec
 - `sequence`: one-based order within the contract version.
 - `text`: exact extracted text for the segment.
 - `startOffset` and `endOffset`: zero-based, end-exclusive character offsets into `ContractVersion.extractedText`.
-- `category`: initially `UNCLASSIFIED`; no legal classification is inferred by this worker.
+- `category`: initially `UNCLASSIFIED`; a reviewer may assign a category.
+- `reviewStatus`: initially `PENDING`; a reviewer can confirm or reject the categorization.
 
 Offsets use JavaScript string indexing (UTF-16 code units). They are offsets in the extracted text, not PDF page coordinates. Blank lines delimit segments. Line breaks inside a paragraph are retained. This is a deterministic preparation step, not AI extraction and not legal advice.
 
-## API
+## List clauses
 
 `GET /api/v1/contracts/:id/versions/:versionId/clauses?offset=0&limit=100`
 
@@ -22,10 +23,31 @@ Requires a valid access token and, for accounts with multiple organizations, the
 - `offset`: zero-based result index, default `0`.
 - `limit`: page size, default `100`, maximum `500`.
 
-The response includes the version's processing status, ordered clauses, total count, and `nextOffset` for pagination. The endpoint does not return storage paths or the original PDF.
+The response includes the version's processing status, ordered clauses, total count, and `nextOffset` for pagination.
+
+## Human review
+
+`PATCH /api/v1/contracts/:id/versions/:versionId/clauses/:clauseId/review`
+
+Requires an access token and a workspace role of `OWNER`, `ADMIN`, or `REVIEWER`. The request body must include a supported category and an explicit review decision:
+
+```json
+{
+  "category": "CONFIDENTIALITY",
+  "reviewStatus": "CONFIRMED"
+}
+```
+
+Supported categories are `PAYMENT`, `TERMINATION`, `CONFIDENTIALITY`, `LIABILITY`, `INDEMNIFICATION`, `INTELLECTUAL_PROPERTY`, `DATA_PROTECTION`, `GOVERNING_LAW`, `RENEWAL`, and `GENERAL`. The review decision must be `CONFIRMED` or `REJECTED`.
+
+The API stores the reviewer account ID and review timestamp. It writes a `CONTRACT_CLAUSE_REVIEWED` audit event in the same database transaction. Re-review updates the existing decision and produces another audit event.
 
 ## Reprocessing and lifecycle
 
 Clause records are replaced transactionally when a version is successfully processed again. The unique constraint on `(contractVersionId, sequence)` prevents duplicate sequence numbers. Deleting a contract version cascades to its clause records.
 
 A version that has not completed extraction has no available clause segments. A failed extraction does not produce clauses. Scanned PDFs still need OCR before segmentation can run.
+
+## Scope and limitations
+
+The worker does not assign legal categories, determine risk, or generate legal conclusions. The category is only a reviewer-entered label. A confirmed category means a human reviewer confirmed the label, not that the contract is legally compliant or safe. Risk scoring and AI-assisted suggestions require a separately designed, evidence-grounded workflow.
