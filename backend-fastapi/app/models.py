@@ -1,6 +1,7 @@
 from datetime import date, datetime
-from sqlalchemy import Date, DateTime, Enum as SAEnum, ForeignKey, Index, String, Text, func
+from sqlalchemy import Date, DateTime, Enum as SAEnum, ForeignKey, Index, JSON, String, Text, func
 from sqlalchemy.orm import relationship, DeclarativeBase, Mapped, mapped_column
+
 class Base(DeclarativeBase):
     pass
 
@@ -38,7 +39,6 @@ class RefreshSession(Base):
     revoked_at: Mapped[datetime | None] = mapped_column("revokedAt", DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column("createdAt", DateTime, server_default=func.now())
 
-
 class Contract(Base):
     __tablename__ = "Contract"
     id: Mapped[str] = mapped_column(String, primary_key=True)
@@ -68,3 +68,14 @@ class ContractVersion(Base):
     processed_at: Mapped[datetime | None] = mapped_column("processedAt", DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column("createdAt", DateTime, server_default=func.now())
     contract: Mapped[Contract] = relationship(back_populates="versions")
+
+class AuditLog(Base):
+    __tablename__ = "AuditLog"
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    organization_id: Mapped[str] = mapped_column("organizationId", String, index=True)
+    actor_user_id: Mapped[str] = mapped_column("actorUserId", String)
+    action: Mapped[str] = mapped_column(String)
+    entity_type: Mapped[str] = mapped_column("entityType", String)
+    entity_id: Mapped[str] = mapped_column("entityId", String)
+    metadata_json: Mapped[dict | None] = mapped_column("metadata", JSON, nullable=True)
+    created_at: Mapped[datetime] = mapped_column("createdAt", DateTime, server_default=func.now())
