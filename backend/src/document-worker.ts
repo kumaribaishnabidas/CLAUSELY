@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { isAbsolute, resolve, sep } from 'node:path';
 import pdfParse from 'pdf-parse';
 import { segmentParagraphs } from './contracts/clause-segmentation';
-import { KeywordRulesClauseAnalysisProvider, validateClauseAnalysisSuggestions } from './contracts/clause-analysis.provider';
+import { createClauseAnalysisProvider, validateClauseAnalysisSuggestions } from './contracts/clause-analysis.provider';
 import { findChangedClauseSequences, findRemovedClauseSequences } from './contracts/clause-reconciliation';
 
 const prisma = new PrismaClient();
@@ -12,7 +12,7 @@ const pollIntervalMs = Number(process.env.DOCUMENT_WORKER_POLL_MS ?? 3000);
 const staleProcessingMs = Number(process.env.DOCUMENT_WORKER_STALE_MS ?? 30 * 60 * 1000);
 const storageRoot = resolve(process.env.CONTRACT_STORAGE_DIR ?? './var/contracts');
 let stopping = false;
-const clauseAnalysisProvider = new KeywordRulesClauseAnalysisProvider();
+const clauseAnalysisProvider = createClauseAnalysisProvider();
 
 async function processNextDocument(): Promise<boolean> {
   const staleBefore = new Date(Date.now() - staleProcessingMs);
