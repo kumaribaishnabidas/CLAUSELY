@@ -3,42 +3,12 @@ import { PrismaClient, DocumentProcessingStatus } from '@prisma/client';
 import { readFile } from 'node:fs/promises';
 import { isAbsolute, resolve, sep } from 'node:path';
 import pdfParse from 'pdf-parse';
+import { segmentParagraphs } from './contracts/clause-segmentation';
 
 const prisma = new PrismaClient();
 const pollIntervalMs = Number(process.env.DOCUMENT_WORKER_POLL_MS ?? 3000);
 const storageRoot = resolve(process.env.CONTRACT_STORAGE_DIR ?? './var/contracts');
 let stopping = false;
-
-function segmentParagraphs(source: string): Array<{
-  sequence: number;
-  text: string;
-  startOffset: number;
-  endOffset: number;
-}> {
-  const segments: Array<{
-    sequence: number;
-    text: string;
-    startOffset: number;
-    endOffset: number;
-  }> = [];
-
-  const matches = source.matchAll(/\S[\s\S]*?(?=\n[ \t]*\n|$)/g);
-  for (const match of matches) {
-    if (match.index === undefined) continue;
-    let endOffset = match.index + match[0].length;
-    while (endOffset > match.index && /\s/.test(source[endOffset - 1])) {
-      endOffset -= 1;
-    }
-    if (endOffset <= match.index) continue;
-    segments.push({
-      sequence: segments.length + 1,
-      text: source.slice(match.index, endOffset),
-      startOffset: match.index,
-      endOffset,
-    });
-  }
-  return segments;
-}
 
 async function processNextDocument(): Promise<boolean> {
   const candidate = await prisma.contractVersion.findFirst({
