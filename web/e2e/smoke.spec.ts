@@ -43,4 +43,8 @@ test('contract review workspace loads real API-shaped version data', async ({ pa
   await expect(page.getByRole('heading',{name:'Supplier Services Agreement'})).toBeVisible();
   await expect(page.getByText('Payment is due within thirty days.')).toBeVisible();
   await expect(page.getByRole('button',{name:'Accept suggestion'})).toBeVisible();
+  await page.route('**/api/v1/contracts/contract-1/versions/upload', route => route.fulfill({json:{id:'version-2',version:2,fileName:'updated.pdf',processingStatus:'PENDING'}}));
+  await page.getByLabel('Upload a new PDF version').setInputFiles({name:'updated.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4 test')});
+  await page.getByRole('button',{name:'Upload document version'}).click();
+  await expect(page.getByRole('status')).toContainText('PDF uploaded');
 });
