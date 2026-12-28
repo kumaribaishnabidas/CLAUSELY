@@ -8,7 +8,7 @@ export interface ClauseSuggestionCandidate {
 }
 
 const rules: Array<{ category: string; pattern: RegExp }> = [
-  { category: 'PAYMENT', pattern: /\b(payment|invoice|fees|fee|consideration|amount due|late payment)\b/i },
+  { category: 'PAYMENT', pattern: /\b(payment|pay|invoice|fees|fee|consideration|amount due|late payment)\b/i },
   { category: 'TERMINATION', pattern: /\b(terminate|termination|expires|expiration|early exit)\b/i },
   { category: 'CONFIDENTIALITY', pattern: /\b(confidential|non-disclosure|disclose|proprietary information)\b/i },
   { category: 'LIABILITY', pattern: /\b(liability|liable|damages|limitation of liability)\b/i },
