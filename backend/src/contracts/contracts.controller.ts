@@ -117,12 +117,24 @@ export class ContractsController {
     @Headers('x-organization-id') organizationHeader?: string,
   ) {
     const organizationId = await this.organizationIdFor(req.user.id, organizationHeader);
-    return this.prisma.contract.create({
-      data: {
-        organizationId,
-        title: body.title.trim(),
-        counterparty: body.counterparty?.trim(),
-      },
+    return this.prisma.$transaction(async (tx) => {
+      const contract = await tx.contract.create({
+        data: {
+          organizationId,
+          title: body.title.trim(),
+          counterparty: body.counterparty?.trim(),
+        },
+      });
+      await tx.auditLog.create({
+        data: {
+          organizationId,
+          actorUserId: req.user.id,
+          action: 'CONTRACT_CREATED',
+          entityType: 'CONTRACT',
+          entityId: contract.id,
+        },
+      });
+      return contract;
     });
   }
 
@@ -151,14 +163,32 @@ export class ContractsController {
     });
     if (!contract) throw new NotFoundException('Contract was not found.');
 
-    return this.prisma.contract.update({
-      where: { id: contract.id },
-      data: {
-        ...(body.title !== undefined ? { title: body.title.trim() } : {}),
-        ...(body.counterparty !== undefined
-          ? { counterparty: body.counterparty.trim() || null }
-          : {}),
-      },
+    return this.prisma.$transaction(async (tx) => {
+      const updated = await tx.contract.update({
+        where: { id: contract.id },
+        data: {
+          ...(body.title !== undefined ? { title: body.title.trim() } : {}),
+          ...(body.counterparty !== undefined
+            ? { counterparty: body.counterparty.trim() || null }
+            : {}),
+        },
+      });
+      await tx.auditLog.create({
+        data: {
+          organizationId,
+          actorUserId: req.user.id,
+          action: 'CONTRACT_UPDATED',
+          entityType: 'CONTRACT',
+          entityId: contract.id,
+          metadata: {
+            changedFields: [
+              ...(body.title !== undefined ? ['title'] : []),
+              ...(body.counterparty !== undefined ? ['counterparty'] : []),
+            ],
+          },
+        },
+      });
+      return updated;
     });
   }
 
@@ -184,10 +214,22 @@ export class ContractsController {
     if (!contract) throw new NotFoundException('Contract was not found.');
     if (contract.status === 'ARCHIVED') return { id: contract.id, status: 'ARCHIVED' };
 
-    return this.prisma.contract.update({
-      where: { id: contract.id },
-      data: { status: 'ARCHIVED' },
-      select: { id: true, title: true, status: true, updatedAt: true },
+    return this.prisma.$transaction(async (tx) => {
+      const archived = await tx.contract.update({
+        where: { id: contract.id },
+        data: { status: 'ARCHIVED' },
+        select: { id: true, title: true, status: true, updatedAt: true },
+      });
+      await tx.auditLog.create({
+        data: {
+          organizationId,
+          actorUserId: req.user.id,
+          action: 'CONTRACT_ARCHIVED',
+          entityType: 'CONTRACT',
+          entityId: contract.id,
+        },
+      });
+      return archived;
     });
   }
 
