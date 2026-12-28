@@ -48,6 +48,11 @@ async function processNextDocument(): Promise<boolean> {
     }
 
     const clauses = segmentParagraphs(extractedText);
+    // Run analysis before opening the database transaction. A future remote provider
+    // must not hold database locks while waiting on network I/O.
+    const providerSuggestions = await clauseAnalysisProvider.analyze(clauses);
+    const suggestions = validateClauseAnalysisSuggestions(clauses, providerSuggestions);
+
     await prisma.$transaction(async (tx) => {
       await tx.contractVersion.update({
         where: { id: candidate.id },
@@ -73,8 +78,6 @@ async function processNextDocument(): Promise<boolean> {
             ...clause,
           })),
         });
-        const providerSuggestions = await clauseAnalysisProvider.analyze(clauses);
-        const suggestions = validateClauseAnalysisSuggestions(clauses, providerSuggestions);
         if (suggestions.length > 0) {
           await tx.clauseAnalysisSuggestion.createMany({
             data: suggestions.map((suggestion) => ({
