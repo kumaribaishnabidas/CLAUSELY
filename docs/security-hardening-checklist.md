@@ -32,7 +32,7 @@ This checklist is not a certification. Mark items complete only with code and te
 - [ ] Use least-privilege database and storage identities.
 - [ ] Move local document storage to private S3-compatible storage before multi-instance production.
 - [ ] Define retention, deletion, and legal-hold policies.
-- [ ] Review dependency advisories regularly.
+- [x] Dependabot weekly update PRs are configured for backend, web and GitHub Actions; review each advisory before merging.
 ## Worker and AI provider
 - [x] Worker constrains resolved file paths to the storage root.
 - [x] Provider calls have timeouts and validate categories, offsets, and evidence.
