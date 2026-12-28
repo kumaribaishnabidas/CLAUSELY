@@ -15,7 +15,7 @@ npm run build
 npm run start:document-worker
 ```
 
-The worker polls PostgreSQL for pending contract versions, claims each version before processing, reads the file from `CONTRACT_STORAGE_DIR`, and extracts searchable text from the PDF. It stores the extracted text, processing timestamp, and status on the contract version.
+The worker polls PostgreSQL for pending contract versions, claims each version before processing, reads the file from `CONTRACT_STORAGE_DIR`, and extracts searchable text from the PDF. It stores the extracted text, processing timestamp, and status on the contract version. A `PROCESSING` record whose `updatedAt` is older than the configured stale threshold is eligible for another claim, allowing work interrupted by a worker crash or forced shutdown to resume. The conditional claim prevents two workers from successfully claiming the same current record.
 
 - Successful extraction sets the version to `COMPLETED`.
 - If all versions have completed, the contract moves from `PROCESSING` to `READY_FOR_REVIEW`.
@@ -28,7 +28,8 @@ The worker polls PostgreSQL for pending contract versions, claims each version b
 - `DATABASE_URL`: PostgreSQL connection string.
 - `CONTRACT_STORAGE_DIR`: private persistent directory shared with the API; defaults to `./var/contracts`.
 - `DOCUMENT_WORKER_POLL_MS`: polling interval in milliseconds; defaults to 3000 and must be at least 250.
+- `DOCUMENT_WORKER_STALE_MS`: age after which an abandoned `PROCESSING` record can be reclaimed; defaults to 1800000 (30 minutes) and must be at least 60000.
 
 ## Operational notes
 
-Keep the storage directory private and backed up. Do not serve uploaded files directly from a public web directory. Run the database migrations before deploying the worker. The current implementation uses database polling and a single-worker claim guard; production deployments should add stale-job recovery, OCR for scanned documents, malware scanning, and operational metrics before running at larger scale.
+Keep the storage directory private and backed up. Do not serve uploaded files directly from a public web directory. Run the database migrations before deploying the worker. The current implementation uses database polling and a conditional claim guard with stale-job recovery. OCR for scanned documents, malware scanning, worker heartbeats for unusually long-running jobs, and operational metrics remain production-hardening work.
