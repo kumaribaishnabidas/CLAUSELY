@@ -5,6 +5,7 @@ import { isAbsolute, resolve, sep } from 'node:path';
 import pdfParse from 'pdf-parse';
 import { segmentParagraphs } from './contracts/clause-segmentation';
 import { KeywordRulesClauseAnalysisProvider, validateClauseAnalysisSuggestions } from './contracts/clause-analysis.provider';
+import { findChangedClauseSequences } from './contracts/clause-reconciliation';
 
 const prisma = new PrismaClient();
 const pollIntervalMs = Number(process.env.DOCUMENT_WORKER_POLL_MS ?? 3000);
@@ -82,15 +83,7 @@ async function processNextDocument(): Promise<boolean> {
         existingClauses.map((clause) => [clause.sequence, clause]),
       );
       const currentSequences = clauses.map((clause) => clause.sequence);
-      const changedSequences = clauses
-        .filter((clause) => {
-          const existing = existingBySequence.get(clause.sequence);
-          return !existing ||
-            existing.text !== clause.text ||
-            existing.startOffset !== clause.startOffset ||
-            existing.endOffset !== clause.endOffset;
-        })
-        .map((clause) => clause.sequence);
+      const changedSequences = findChangedClauseSequences(existingClauses, clauses);
       await tx.contractClause.deleteMany({
         where: {
           contractVersionId: candidate.id,
