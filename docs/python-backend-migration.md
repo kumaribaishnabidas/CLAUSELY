@@ -24,6 +24,9 @@ Organization selection uses X-Organization-Id when a user belongs to multiple wo
 
 ## PostgreSQL integration testing
 
+The PostgreSQL suite also exercises the FastAPI contract HTTP surface using persisted test identities: create a contract, update renewal metadata, list the contract, and verify creation/update audit events. This covers API-to-database behavior and not only direct ORM inserts.
+
+
 PostgreSQL integration coverage now runs in CI against an isolated PostgreSQL 16 service database. The integration test creates the mapped schema, writes a workspace, contract, version, clause, suggestion, and audit record, then verifies persisted clause-review data. This validates the SQLAlchemy metadata and transaction round-trip in a clean database; it is not yet a comparison against a restored production database or a proof that all legacy migrations are compatible.
 
 ## Migration safeguards
