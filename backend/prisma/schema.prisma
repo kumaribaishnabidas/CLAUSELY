@@ -31,6 +31,7 @@ model User {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
   memberships  OrganizationMember[]
+  refreshSessions RefreshSession[]
 }
 
 model Organization {
@@ -82,4 +83,17 @@ model ContractVersion {
 
   @@unique([contractId, version])
   @@index([contractId, createdAt])
+}
+
+
+model RefreshSession {
+  id          String    @id @default(cuid())
+  userId      String
+  tokenHash   String    @unique
+  expiresAt   DateTime
+  revokedAt   DateTime?
+  createdAt   DateTime  @default(now())
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
 }
