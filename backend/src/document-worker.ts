@@ -8,19 +8,27 @@ import { suggestClauseCategories } from './contracts/clause-suggestions';
 
 const prisma = new PrismaClient();
 const pollIntervalMs = Number(process.env.DOCUMENT_WORKER_POLL_MS ?? 3000);
+const staleProcessingMs = Number(process.env.DOCUMENT_WORKER_STALE_MS ?? 30 * 60 * 1000);
 const storageRoot = resolve(process.env.CONTRACT_STORAGE_DIR ?? './var/contracts');
 let stopping = false;
 
 async function processNextDocument(): Promise<boolean> {
+  const staleBefore = new Date(Date.now() - staleProcessingMs);
+  const claimable = {
+    OR: [
+      { processingStatus: DocumentProcessingStatus.PENDING },
+      { processingStatus: DocumentProcessingStatus.PROCESSING, updatedAt: { lt: staleBefore } },
+    ],
+  };
   const candidate = await prisma.contractVersion.findFirst({
-    where: { processingStatus: DocumentProcessingStatus.PENDING },
+    where: claimable,
     orderBy: { createdAt: 'asc' },
     select: { id: true, contractId: true, storageKey: true },
   });
   if (!candidate) return false;
 
   const claim = await prisma.contractVersion.updateMany({
-    where: { id: candidate.id, processingStatus: DocumentProcessingStatus.PENDING },
+    where: { id: candidate.id, ...claimable },
     data: { processingStatus: DocumentProcessingStatus.PROCESSING, processingError: null },
   });
   if (claim.count !== 1) return true;
@@ -123,6 +131,9 @@ process.on('SIGTERM', () => { stopping = true; });
 async function main(): Promise<void> {
   if (!Number.isInteger(pollIntervalMs) || pollIntervalMs < 250) {
     throw new Error('DOCUMENT_WORKER_POLL_MS must be an integer of at least 250.');
+  }
+  if (!Number.isInteger(staleProcessingMs) || staleProcessingMs < 60_000) {
+    throw new Error('DOCUMENT_WORKER_STALE_MS must be an integer of at least 60000.');
   }
   await prisma.$connect();
   process.stdout.write('CLAUSELY document worker started.\n');
