@@ -12,7 +12,7 @@ A segment is a contiguous paragraph-like block from the extracted text. Each rec
 - `category`: initially `UNCLASSIFIED`; a reviewer may assign a category.
 - `reviewStatus`: initially `PENDING`; a reviewer can confirm or reject the categorization.
 
-Offsets use JavaScript string indexing (UTF-16 code units). They are offsets in the extracted text, not PDF page coordinates. Blank lines delimit segments. Line breaks inside a paragraph are retained. This is a deterministic preparation step, not AI extraction and not legal advice.
+Offsets use JavaScript string indexing (UTF-16 code units). They are offsets in the extracted text, not PDF page coordinates. Blank lines delimit segments, including Windows CRLF blank lines. Line breaks inside a paragraph are retained. This is a deterministic preparation step, not AI extraction and not legal advice.
 
 ## List clauses
 
@@ -23,7 +23,7 @@ Requires a valid access token and, for accounts with multiple organizations, the
 - `offset`: zero-based result index, default `0`.
 - `limit`: page size, default `100`, maximum `500`.
 
-The response includes the version's processing status, ordered clauses, total count, and `nextOffset` for pagination.
+The response includes the version's processing status, ordered clauses, total count, and `nextOffset` for pagination. Each clause includes its current `reviewStatus`, `reviewedByUserId`, and `reviewedAt` values so clients can display review progress without making a second request.
 
 ## Human review
 
