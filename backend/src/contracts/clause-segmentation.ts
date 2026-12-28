@@ -11,7 +11,7 @@ export interface ClauseSegment {
  */
 export function segmentParagraphs(source: string): ClauseSegment[] {
   const segments: ClauseSegment[] = [];
-  const matches = source.matchAll(/\S[\s\S]*?(?=\n[ \t]*\n|$)/g);
+  const matches = source.matchAll(/\S[\s\S]*?(?=\r?\n[ \t]*\r?\n|$)/g);
 
   for (const match of matches) {
     if (match.index === undefined) continue;
