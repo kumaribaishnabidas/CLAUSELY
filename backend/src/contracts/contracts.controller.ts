@@ -6,6 +6,7 @@ import {
   Headers,
   NotFoundException,
   Param,
+  Patch,
   Post,
   Query,
   Req,
@@ -15,6 +16,19 @@ import { ContractStatus } from '@prisma/client';
 import { IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthenticatedRequest, JwtAccessGuard } from '../auth/jwt-access.guard';
+
+class UpdateContractDto {
+  @IsOptional()
+  @IsString()
+  @MinLength(2)
+  @MaxLength(200)
+  title?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  counterparty?: string;
+}
 
 class CreateContractDto {
   @IsString()
@@ -109,6 +123,71 @@ export class ContractsController {
         title: body.title.trim(),
         counterparty: body.counterparty?.trim(),
       },
+    });
+  }
+
+  @Patch(':id')
+  async update(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') id: string,
+    @Body() body: UpdateContractDto,
+    @Headers('x-organization-id') organizationHeader?: string,
+  ) {
+    if (body.title === undefined && body.counterparty === undefined) {
+      throw new BadRequestException('At least one contract field must be supplied.');
+    }
+    const organizationId = await this.organizationIdFor(req.user.id, organizationHeader);
+    const membership = await this.prisma.organizationMember.findUnique({
+      where: { userId_organizationId: { userId: req.user.id, organizationId } },
+      select: { role: true },
+    });
+    if (!membership || !['OWNER', 'ADMIN', 'REVIEWER'].includes(membership.role)) {
+      throw new NotFoundException('Contract was not found for this account.');
+    }
+
+    const contract = await this.prisma.contract.findFirst({
+      where: { id, organizationId },
+      select: { id: true },
+    });
+    if (!contract) throw new NotFoundException('Contract was not found.');
+
+    return this.prisma.contract.update({
+      where: { id: contract.id },
+      data: {
+        ...(body.title !== undefined ? { title: body.title.trim() } : {}),
+        ...(body.counterparty !== undefined
+          ? { counterparty: body.counterparty.trim() || null }
+          : {}),
+      },
+    });
+  }
+
+  @Post(':id/archive')
+  async archive(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') id: string,
+    @Headers('x-organization-id') organizationHeader?: string,
+  ) {
+    const organizationId = await this.organizationIdFor(req.user.id, organizationHeader);
+    const membership = await this.prisma.organizationMember.findUnique({
+      where: { userId_organizationId: { userId: req.user.id, organizationId } },
+      select: { role: true },
+    });
+    if (!membership || !['OWNER', 'ADMIN'].includes(membership.role)) {
+      throw new NotFoundException('Contract was not found for this account.');
+    }
+
+    const contract = await this.prisma.contract.findFirst({
+      where: { id, organizationId },
+      select: { id: true, status: true },
+    });
+    if (!contract) throw new NotFoundException('Contract was not found.');
+    if (contract.status === 'ARCHIVED') return { id: contract.id, status: 'ARCHIVED' };
+
+    return this.prisma.contract.update({
+      where: { id: contract.id },
+      data: { status: 'ARCHIVED' },
+      select: { id: true, title: true, status: true, updatedAt: true },
     });
   }
 
