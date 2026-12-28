@@ -562,3 +562,34 @@ async def decide_clause_suggestion(
     await session.commit()
     await session.refresh(suggestion)
     return _suggestion_json(suggestion)
+
+
+@router.get("/renewals/upcoming")
+async def list_upcoming_renewals(
+    days: int = Query(default=90, ge=1, le=3650),
+    organization_id: str | None = Header(default=None, alias="X-Organization-Id"),
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+):
+    """Return organization-scoped contract deadlines, including overdue items."""
+    selected_organization = await _organization_id(user.id, organization_id, session)
+    today = date.today()
+    cutoff = today.fromordinal(today.toordinal() + days)
+    deadline = func.coalesce(Contract.renewal_date, Contract.expiry_date)
+    contracts = (await session.scalars(
+        select(Contract)
+        .where(
+            Contract.organization_id == selected_organization,
+            Contract.status != "ARCHIVED",
+            deadline.is_not(None),
+            deadline <= cutoff,
+        )
+        .order_by(deadline.asc(), Contract.title.asc())
+        .limit(200)
+    )).all()
+    return [{
+        **_contract_json(contract),
+        "deadlineDate": contract.renewal_date or contract.expiry_date,
+        "daysUntilDeadline": ((contract.renewal_date or contract.expiry_date) - today).days,
+        "isOverdue": (contract.renewal_date or contract.expiry_date) < today,
+    } for contract in contracts]
