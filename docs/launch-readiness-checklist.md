@@ -73,6 +73,17 @@ This is an evidence-based checklist, not a claim of launch readiness. A checked 
 | Destructive action protection | Archive is an explicit API action; UI confirmation still needed |
 | Graceful error recovery | Contract list retry implemented; token refresh/session-expiry flow remains open |
 
+## Render deployment naming plan
+
+The Render project will be named **CLAUSELY**. Planned service names are:
+
+- `clausely-web` — Next.js frontend.
+- `clausely-api` — current NestJS API and document worker runtime, until feature parity is verified.
+- `clausely-fastapi` — incremental FastAPI service; do not route production traffic to it until parity and schema compatibility are verified.
+- `clausely-postgres` and `clausely-redis` — managed data services, with production backup and access controls configured.
+
+Deployment remains gated on closing the release checklist, validating environment variables and database migrations against a production-like database, and completing a staging smoke test. No Render service has been created yet.
+
 ## Release gate
 
 Do not call this production-ready until the unchecked security, legal, accessibility, deployment and operational items are closed with evidence.
