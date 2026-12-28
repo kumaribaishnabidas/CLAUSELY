@@ -22,11 +22,11 @@ function segmentParagraphs(source: string): Array<{
     endOffset: number;
   }> = [];
 
-  const matches = source.matchAll(/\\S[\\s\\S]*?(?=\\n[ \\t]*\\n|$)/g);
+  const matches = source.matchAll(/\S[\s\S]*?(?=\n[ \t]*\n|$)/g);
   for (const match of matches) {
     if (match.index === undefined) continue;
     let endOffset = match.index + match[0].length;
-    while (endOffset > match.index && /\\s/.test(source[endOffset - 1])) {
+    while (endOffset > match.index && /\s/.test(source[endOffset - 1])) {
       endOffset -= 1;
     }
     if (endOffset <= match.index) continue;
