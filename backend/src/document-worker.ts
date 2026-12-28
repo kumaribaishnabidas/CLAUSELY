@@ -63,30 +63,73 @@ async function processNextDocument(): Promise<boolean> {
           processedAt: new Date(),
         },
       });
-      await tx.contractClause.deleteMany({
+      // Reconcile by stable sequence rather than deleting all clauses. An identical
+      // source segment keeps its human review; a changed segment is reset to pending.
+      const existingClauses = await tx.contractClause.findMany({
         where: { contractVersionId: candidate.id },
+        select: {
+          sequence: true,
+          text: true,
+          startOffset: true,
+          endOffset: true,
+          category: true,
+          reviewStatus: true,
+          reviewedByUserId: true,
+          reviewedAt: true,
+        },
       });
+      const existingBySequence = new Map(
+        existingClauses.map((clause) => [clause.sequence, clause]),
+      );
+      const currentSequences = clauses.map((clause) => clause.sequence);
+      await tx.contractClause.deleteMany({
+        where: {
+          contractVersionId: candidate.id,
+          ...(currentSequences.length > 0 ? { sequence: { notIn: currentSequences } } : {}),
+        },
+      });
+      for (const clause of clauses) {
+        const existing = existingBySequence.get(clause.sequence);
+        const sourceUnchanged = existing &&
+          existing.text === clause.text &&
+          existing.startOffset === clause.startOffset &&
+          existing.endOffset === clause.endOffset;
+        await tx.contractClause.upsert({
+          where: {
+            contractVersionId_sequence: {
+              contractVersionId: candidate.id,
+              sequence: clause.sequence,
+            },
+          },
+          create: {
+            contractVersionId: candidate.id,
+            ...clause,
+          },
+          update: {
+            ...clause,
+            ...(sourceUnchanged ? {} : {
+              category: 'UNCLASSIFIED',
+              reviewStatus: 'PENDING',
+              reviewedByUserId: null,
+              reviewedAt: null,
+            }),
+          },
+        });
+      }
+
       // Keep accepted/rejected decisions across safe retries. Only pending suggestions
       // are regenerated from the immutable uploaded version.
       await tx.clauseAnalysisSuggestion.deleteMany({
         where: { contractVersionId: candidate.id, status: 'PENDING' },
       });
-      if (clauses.length > 0) {
-        await tx.contractClause.createMany({
-          data: clauses.map((clause) => ({
+      if (suggestions.length > 0) {
+        await tx.clauseAnalysisSuggestion.createMany({
+          data: suggestions.map((suggestion) => ({
             contractVersionId: candidate.id,
-            ...clause,
+            ...suggestion,
           })),
+          skipDuplicates: true,
         });
-        if (suggestions.length > 0) {
-          await tx.clauseAnalysisSuggestion.createMany({
-            data: suggestions.map((suggestion) => ({
-              contractVersionId: candidate.id,
-              ...suggestion,
-            })),
-            skipDuplicates: true,
-          });
-        }
       }
       const remaining = await tx.contractVersion.count({
         where: {
