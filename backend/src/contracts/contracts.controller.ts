@@ -660,6 +660,40 @@ export class ContractsController {
     };
   }
 
+  @Get('audit-logs')
+  async listOrganizationAuditLogs(
+    @Req() req: AuthenticatedRequest,
+    @Headers('x-organization-id') organizationHeader?: string,
+    @Query('limit') limitValue?: string,
+  ) {
+    const limit = limitValue === undefined ? 50 : Number(limitValue);
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) {
+      throw new BadRequestException('limit must be an integer between 1 and 100.');
+    }
+    const organizationId = await this.organizationIdFor(req.user.id, organizationHeader);
+    const membership = await this.prisma.organizationMember.findUnique({
+      where: { userId_organizationId: { userId: req.user.id, organizationId } },
+      select: { role: true },
+    });
+    if (!membership || !['OWNER', 'ADMIN'].includes(membership.role)) {
+      throw new NotFoundException('Audit history was not found for this account.');
+    }
+    return this.prisma.auditLog.findMany({
+      where: { organizationId },
+      orderBy: { createdAt: 'desc' },
+      take: limit,
+      select: {
+        id: true,
+        actorUserId: true,
+        action: true,
+        entityType: true,
+        entityId: true,
+        metadata: true,
+        createdAt: true,
+      },
+    });
+  }
+
   @Get(':id')
   async getOne(
     @Req() req: AuthenticatedRequest,
