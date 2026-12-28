@@ -28,7 +28,7 @@ def _hash_token(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 def _encode(payload: dict, secret: str, expires: timedelta) -> str:
-    now = _db_now()
+    now = datetime.now(timezone.utc)
     return jwt.encode({**payload, "iat": now, "exp": now + expires}, secret, algorithm=settings.jwt_algorithm)
 
 async def _issue_tokens(session: AsyncSession, user: User) -> dict:
@@ -60,7 +60,7 @@ async def register(body: RegisterRequest, session: AsyncSession = Depends(get_se
     if existing:
         raise HTTPException(status_code=409, detail="An account with this email already exists.")
     user = User(id=secrets.token_urlsafe(18), email=email, password_hash=password_hasher.hash(body.password), full_name=body.full_name.strip(), updated_at=_db_now())
-    organization = Organization(id=secrets.token_urlsafe(18), name=body.organization_name.strip(), updated_at=datetime.now(timezone.utc))
+    organization = Organization(id=secrets.token_urlsafe(18), name=body.organization_name.strip(), updated_at=_db_now())
     session.add_all([user, organization])
     session.add(OrganizationMember(id=secrets.token_urlsafe(18), user_id=user.id, organization_id=organization.id, role="OWNER"))
     try:
@@ -82,7 +82,7 @@ async def login(body: LoginRequest, session: AsyncSession = Depends(get_session)
 @router.post("/refresh")
 async def refresh(body: RefreshRequest, session: AsyncSession = Depends(get_session)):
     payload = _decode_refresh(body.refresh_token)
-    now = datetime.now(timezone.utc)
+    now = _db_now()
     token_hash = _hash_token(body.refresh_token)
     result = await session.execute(
         update(RefreshSession)
