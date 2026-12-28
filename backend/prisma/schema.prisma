@@ -36,6 +36,12 @@ enum ClauseReviewStatus {
   REJECTED
 }
 
+enum ClauseSuggestionStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+}
+
 model User {
   id           String   @id @default(cuid())
   email        String   @unique
@@ -98,6 +104,7 @@ model ContractVersion {
   createdAt        DateTime                 @default(now())
   contract         Contract                 @relation(fields: [contractId], references: [id], onDelete: Cascade)
   clauses          ContractClause[]
+  suggestions      ClauseAnalysisSuggestion[]
 
   @@unique([contractId, version])
   @@index([contractId, createdAt])
@@ -149,4 +156,22 @@ model AuditLog {
   @@index([organizationId, createdAt])
   @@index([entityType, entityId, createdAt])
   @@index([actorUserId, createdAt])
+}
+
+model ClauseAnalysisSuggestion {
+  id                String                @id @default(cuid())
+  contractVersionId String
+  sequence          Int
+  category          String
+  matchedEvidence   String
+  startOffset       Int
+  endOffset         Int
+  methodVersion     String
+  status            ClauseSuggestionStatus @default(PENDING)
+  createdAt         DateTime              @default(now())
+  updatedAt         DateTime              @updatedAt
+  contractVersion   ContractVersion       @relation(fields: [contractVersionId], references: [id], onDelete: Cascade)
+
+  @@unique([contractVersionId, sequence, category])
+  @@index([contractVersionId, status])
 }
