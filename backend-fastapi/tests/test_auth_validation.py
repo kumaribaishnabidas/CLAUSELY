@@ -34,3 +34,7 @@ def test_auth_requests_accept_existing_camel_case_contract():
     }
     parsed = RegisterRequest.model_validate(registration)
     assert parsed.full_name == "New User"
+
+def test_contract_list_requires_authentication():
+    response = client.get("/api/v1/contracts")
+    assert response.status_code == 401
