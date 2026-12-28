@@ -73,7 +73,8 @@ async function processNextDocument(): Promise<boolean> {
             ...clause,
           })),
         });
-        const providerSuggestions = await clauseAnalysisProvider.analyze(clauses);\n        const suggestions = validateClauseAnalysisSuggestions(clauses, providerSuggestions);
+        const providerSuggestions = await clauseAnalysisProvider.analyze(clauses);
+        const suggestions = validateClauseAnalysisSuggestions(clauses, providerSuggestions);
         if (suggestions.length > 0) {
           await tx.clauseAnalysisSuggestion.createMany({
             data: suggestions.map((suggestion) => ({
