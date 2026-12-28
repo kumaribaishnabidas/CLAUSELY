@@ -6,34 +6,32 @@ The target backend is Python 3.12 with FastAPI, Pydantic v2, SQLAlchemy 2, Alemb
 
 ## Migration status
 
-The FastAPI service currently provides the application entry point, versioned health endpoint, typed settings, async SQLAlchemy engine/session factory, and an isolated Pytest/ruff CI workflow.
-
-The existing NestJS service remains the active feature-complete API during migration. It must not be removed or silently replaced until the FastAPI implementation has equivalent tested behavior for authentication and refresh-session revocation, organization membership and roles, contract CRUD and archive, audit logs, PDF upload and extraction, versioning, clause segmentation and review, AI-assisted suggestions, and renewal tracking.
+The FastAPI service is an incremental implementation alongside the existing NestJS service. NestJS remains the active feature-complete API and must not be removed until equivalent behavior, database integration tests, and deployment checks are complete.
 
 ## Implemented FastAPI surface
-
-The initial Python service now includes:
 
 - GET /api/v1/health
 - POST /api/v1/auth/register
 - POST /api/v1/auth/login
 - POST /api/v1/auth/refresh
 - POST /api/v1/auth/logout
-- GET /api/v1/contracts with bearer authentication, organization membership validation, optional status filtering, and the latest version summary.
+- GET /api/v1/contracts with bearer authentication, organization membership validation, optional status filtering, and latest version summary.
+- POST /api/v1/contracts creates a DRAFT contract in the selected organization and records CONTRACT_CREATED in the same database transaction.
+- PATCH /api/v1/contracts/{contract_id} updates contract metadata for OWNER, ADMIN, or REVIEWER memberships and records changed field names in a transactional CONTRACT_UPDATED audit entry.
 
-The contract listing uses SQLAlchemy mappings for the existing Prisma-created User, Organization, OrganizationMember, RefreshSession, Contract, and ContractVersion tables. It is an initial read-path port; contract creation, editing, document upload and the processing pipeline still run through the NestJS service.
+Contract creation and updates preserve the existing camelCase request/response contract. Dates use ISO calendar dates and noticePeriodDays is limited to 0–3650. Organization selection uses X-Organization-Id when the account has multiple memberships.
+
+The Python models map the existing Prisma-created User, Organization, OrganizationMember, RefreshSession, Contract, ContractVersion, and AuditLog tables. Document upload, extraction, clause analysis/review, archive, and renewal schedule operations still run through NestJS.
 
 ## Migration sequence
 
-1. Establish Python service, configuration, health checks, linting, and tests.
+1. Establish the Python service, configuration, health checks, linting, and tests.
 2. Port SQLAlchemy models and Alembic migrations; verify schema compatibility against PostgreSQL.
-3. Port authentication, JWT rotation, Argon2 password hashing, and authorization.
-4. Port contract, version, audit, upload, extraction-worker, clause-review, and renewal APIs.
-5. Port the document worker and storage adapter with equivalent retry and failure semantics.
-6. Run API contract tests and integration tests against PostgreSQL and Redis.
-7. Point the web client to the FastAPI API and verify end-to-end workflows.
-8. Only after parity and deployment verification, remove the NestJS/Prisma implementation.
+3. Complete contract lifecycle, audit, upload, extraction, clause review, and renewal APIs.
+4. Run API contract and integration tests against PostgreSQL and Redis.
+5. Point web and mobile clients to FastAPI only after feature parity and end-to-end verification.
+6. Remove NestJS/Prisma only after parity and deployment verification.
 
 ## Data safety
 
-Do not run destructive schema changes during the code migration. Existing production data, if any, must be backed up and tested against a reversible migration plan. No production database migration or deployment is performed by this repository scaffold.
+No production database migration or deployment is performed by this repository scaffold. Do not run destructive schema changes during migration. Existing data must be backed up and validated against a reversible migration plan.
