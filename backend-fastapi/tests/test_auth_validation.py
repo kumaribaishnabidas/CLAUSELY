@@ -46,3 +46,23 @@ def test_contract_lifecycle_routes_are_registered():
     assert "patch" in paths["/api/v1/contracts/{contract_id}"]
     assert "post" in paths["/api/v1/contracts/{contract_id}/archive"]
     assert "get" in paths["/api/v1/contracts/audit-logs"]
+
+
+def test_contract_version_routes_are_registered():
+    paths = app.openapi()["paths"]
+    assert "get" in paths["/api/v1/contracts/{contract_id}/versions"]
+    assert "get" in paths["/api/v1/contracts/{contract_id}/versions/{version_id}/text"]
+
+
+def test_contract_version_reads_require_authentication():
+    assert client.get("/api/v1/contracts/contract-1/versions").status_code == 401
+    assert client.get("/api/v1/contracts/contract-1/versions/version-1/text").status_code == 401
+
+
+def test_contract_text_pagination_bounds_are_validated():
+    assert client.get(
+        "/api/v1/contracts/contract-1/versions/version-1/text?limit=20001"
+    ).status_code == 422
+    assert client.get(
+        "/api/v1/contracts/contract-1/versions?limit=101"
+    ).status_code == 422
