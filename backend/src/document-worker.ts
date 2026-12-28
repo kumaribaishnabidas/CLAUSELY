@@ -9,6 +9,37 @@ const pollIntervalMs = Number(process.env.DOCUMENT_WORKER_POLL_MS ?? 3000);
 const storageRoot = resolve(process.env.CONTRACT_STORAGE_DIR ?? './var/contracts');
 let stopping = false;
 
+function segmentParagraphs(source: string): Array<{
+  sequence: number;
+  text: string;
+  startOffset: number;
+  endOffset: number;
+}> {
+  const segments: Array<{
+    sequence: number;
+    text: string;
+    startOffset: number;
+    endOffset: number;
+  }> = [];
+
+  const matches = source.matchAll(/\\S[\\s\\S]*?(?=\\n[ \\t]*\\n|$)/g);
+  for (const match of matches) {
+    if (match.index === undefined) continue;
+    let endOffset = match.index + match[0].length;
+    while (endOffset > match.index && /\\s/.test(source[endOffset - 1])) {
+      endOffset -= 1;
+    }
+    if (endOffset <= match.index) continue;
+    segments.push({
+      sequence: segments.length + 1,
+      text: source.slice(match.index, endOffset),
+      startOffset: match.index,
+      endOffset,
+    });
+  }
+  return segments;
+}
+
 async function processNextDocument(): Promise<boolean> {
   const candidate = await prisma.contractVersion.findFirst({
     where: { processingStatus: DocumentProcessingStatus.PENDING },
@@ -36,6 +67,7 @@ async function processNextDocument(): Promise<boolean> {
       throw new Error('No searchable text was found. Scanned PDFs require OCR, which is not enabled.');
     }
 
+    const clauses = segmentParagraphs(extractedText);
     await prisma.$transaction(async (tx) => {
       await tx.contractVersion.update({
         where: { id: candidate.id },
@@ -46,6 +78,17 @@ async function processNextDocument(): Promise<boolean> {
           processedAt: new Date(),
         },
       });
+      await tx.contractClause.deleteMany({
+        where: { contractVersionId: candidate.id },
+      });
+      if (clauses.length > 0) {
+        await tx.contractClause.createMany({
+          data: clauses.map((clause) => ({
+            contractVersionId: candidate.id,
+            ...clause,
+          })),
+        });
+      }
       const remaining = await tx.contractVersion.count({
         where: {
           contractId: candidate.contractId,
@@ -91,13 +134,8 @@ async function processNextDocument(): Promise<boolean> {
   return true;
 }
 
-async function shutdown(): Promise<void> {
-  stopping = true;
-  await prisma.$disconnect();
-}
-
-process.on('SIGINT', () => void shutdown());
-process.on('SIGTERM', () => void shutdown());
+process.on('SIGINT', () => { stopping = true; });
+process.on('SIGTERM', () => { stopping = true; });
 
 async function main(): Promise<void> {
   if (!Number.isInteger(pollIntervalMs) || pollIntervalMs < 250) {
@@ -105,11 +143,15 @@ async function main(): Promise<void> {
   }
   await prisma.$connect();
   process.stdout.write('CLAUSELY document worker started.\n');
-  while (!stopping) {
-    const foundWork = await processNextDocument();
-    if (!foundWork && !stopping) {
-      await new Promise((resolvePromise) => setTimeout(resolvePromise, pollIntervalMs));
+  try {
+    while (!stopping) {
+      const foundWork = await processNextDocument();
+      if (!foundWork && !stopping) {
+        await new Promise((resolvePromise) => setTimeout(resolvePromise, pollIntervalMs));
+      }
     }
+  } finally {
+    await prisma.$disconnect();
   }
 }
 
