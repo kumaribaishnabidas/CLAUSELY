@@ -10,7 +10,7 @@ from sqlalchemy.orm import selectinload
 
 from app.auth import get_current_user
 from app.database import get_session
-from app.models import AuditLog, Contract, OrganizationMember, User
+from app.models import AuditLog, Contract, ContractVersion, OrganizationMember, User
 
 router = APIRouter(prefix="/api/v1/contracts", tags=["contracts"])
 VALID_STATUSES = {"DRAFT", "PROCESSING", "READY_FOR_REVIEW", "ACTIVE", "ARCHIVED", "FAILED"}
@@ -217,3 +217,67 @@ async def list_audit_logs(
         "entityType": item.entity_type, "entityId": item.entity_id,
         "metadata": item.metadata_json, "createdAt": item.created_at,
     } for item in entries]
+
+
+@router.get("/{contract_id}/versions")
+async def list_contract_versions(
+    contract_id: str,
+    offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=50, ge=1, le=100),
+    organization_id: str | None = Header(default=None, alias="X-Organization-Id"),
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+):
+    selected_organization = await _organization_id(user.id, organization_id, session)
+    contract = await session.scalar(select(Contract).where(
+        Contract.id == contract_id,
+        Contract.organization_id == selected_organization,
+    ))
+    if contract is None:
+        raise HTTPException(status_code=404, detail="Contract was not found.")
+    versions = (await session.scalars(
+        select(ContractVersion)
+        .where(ContractVersion.contract_id == contract.id)
+        .order_by(ContractVersion.version.desc())
+        .offset(offset).limit(limit)
+    )).all()
+    return [{
+        "id": item.id, "contractId": item.contract_id, "version": item.version,
+        "fileName": item.file_name, "mimeType": item.mime_type, "checksum": item.checksum,
+        "processingStatus": item.processing_status, "processingError": item.processing_error,
+        "processedAt": item.processed_at, "createdAt": item.created_at,
+    } for item in versions]
+
+
+@router.get("/{contract_id}/versions/{version_id}/text")
+async def get_contract_version_text(
+    contract_id: str,
+    version_id: str,
+    offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=5000, ge=1, le=20000),
+    organization_id: str | None = Header(default=None, alias="X-Organization-Id"),
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+):
+    selected_organization = await _organization_id(user.id, organization_id, session)
+    version = await session.scalar(
+        select(ContractVersion).join(Contract, Contract.id == ContractVersion.contract_id).where(
+            Contract.id == contract_id,
+            Contract.organization_id == selected_organization,
+            ContractVersion.id == version_id,
+        )
+    )
+    if version is None:
+        raise HTTPException(status_code=404, detail="Contract version was not found.")
+    if version.processing_status != "COMPLETED" or version.extracted_text is None:
+        raise HTTPException(status_code=409, detail="Extracted text is not available for this version.")
+    total = len(version.extracted_text)
+    return {
+        "contractId": contract_id,
+        "versionId": version.id,
+        "offset": offset,
+        "limit": limit,
+        "totalCharacters": total,
+        "text": version.extracted_text[offset:offset + limit],
+        "hasMore": offset + limit < total,
+    }
