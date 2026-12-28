@@ -54,24 +54,24 @@ This is an evidence-based checklist, not a claim of launch readiness. A checked 
 | Pattern | Current status |
 |---|---|
 | Optimistic updates | Not yet; mutations wait for server confirmation |
-| Skeleton loaders | Add to initial list loading |
-| Command palette | Planned |
+| Skeleton loaders | Implemented for contract loading |
+| Command palette | Implemented with Ctrl/Cmd+K quick actions |
 | Persistent sidebar | Desktop sidebar and compact mobile navigation are implemented; device-level verification remains open |
-| Loading, empty and error states | Initial workspace coverage |
+| Loading, empty and error states | Implemented for the current contract list and create flow |
 | Autosave | Not applicable until editable review notes exist |
-| Debouncing / throttling | Not yet required by current screens |
+| Debouncing / throttling | API throttling implemented; no high-frequency search input currently exists |
 | Smart validation | Native constraints and API DTO validation |
 | Bulk actions | Not yet |
 | Reusable data table | Not yet |
 | Advanced filters | Not yet |
-| Keyboard shortcuts | Planned |
+| Keyboard shortcuts | Ctrl/Cmd+K and Escape implemented |
 | Tier indicators | Not applicable; no paid tiers |
 | Onboarding capture | Basic registration only |
 | Referral pages | Not applicable until a referral programme exists |
 | Custom 404 | Added |
 | Mobile layouts | Baseline responsive CSS; verify on devices |
 | Destructive action protection | Archive is an explicit API action; UI confirmation still needed |
-| Graceful error recovery | Retry and session-expiry UX to complete |
+| Graceful error recovery | Contract list retry implemented; token refresh/session-expiry flow remains open |
 
 ## Release gate
 
