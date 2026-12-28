@@ -4,7 +4,7 @@ CLAUSELY is a contract intelligence platform. It helps teams organize agreements
 
 ## Project status
 
-This repository is being established as a modular TypeScript application. The initial backend foundation uses NestJS, PostgreSQL, Prisma, and Docker Compose. Product functionality will be delivered incrementally; this starter is not yet a production-ready contract analysis service.
+The target architecture uses a Python 3.12 / FastAPI modular monolith with PostgreSQL 16, SQLAlchemy 2, Alembic, and Redis. A FastAPI migration foundation is now in `backend-fastapi/`. The existing NestJS service remains active while domain features are ported and verified; it will only be retired after API and data-model parity is demonstrated.
 
 ## Architecture
 
@@ -30,20 +30,21 @@ The backend and asynchronous worker will remain independently deployable process
 
 ## Local development
 
-Requirements: Node.js 20+, npm, and Docker Desktop.
+Requirements: Python 3.12, Node.js 20+, npm, and Docker Desktop.
 
 1. Copy `.env.example` to `.env` and adjust values if needed.
 2. Start local dependencies: `docker compose up -d`.
-3. Install backend dependencies: `cd backend && npm install`.
-4. Generate Prisma Client: `npx prisma generate`.
-5. Apply migrations when the initial migration is added: `npx prisma migrate dev`.
-6. Start the API: `npm run start:dev`.
+3. Install the FastAPI service: `cd backend-fastapi && pip install -e '.[dev]'`.
+4. Configure `backend-fastapi/.env` using `.env.example` and provide distinct JWT secrets.
+5. Start the API: `uvicorn app.main:app --reload --port 3001`.
+6. API health: `GET http://localhost:3001/api/v1/health`. Domain routes are being ported; use the legacy NestJS service for features not yet migrated.
 
 The initial health endpoint is `GET /api/v1/health`.
 
 ## Repository layout
 
-- `backend/` — NestJS API, Prisma schema, and tests
+- `backend-fastapi/` — target Python API, SQLAlchemy/Alembic foundation, and Pytest suite
+- `backend/` — legacy NestJS API retained during feature-parity migration
 - `web/` — Next.js + TypeScript web client
 - `apps/mobile/` — planned Expo client
 - `packages/shared-types/` — planned shared API contracts
@@ -67,9 +68,14 @@ No license has been selected yet. Until a license is added, standard copyright a
 - [Launch readiness checklist](docs/launch-readiness-checklist.md)
 - [AI-assisted maintenance and cleanup prompt](docs/ai-assisted-maintenance.md)
 
-The web client now includes a working sign-in/registration flow and an API-connected first workspace screen. The mobile client remains planned. Configure CORS_ORIGINS to include the web origin before local browser use.
+The web client remains on Next.js and TypeScript. Its current API integration still targets the legacy NestJS service until the corresponding FastAPI routes are ported. The mobile client remains planned. Configure CORS_ORIGINS to include the web origin before local browser use.
 
 
 ## Web client
 
 See [web/README.md](web/README.md) for setup. Copy `web/.env.example` to `web/.env.local`, install dependencies in `web/`, and run `npm run dev`. The API must be running and its CORS allowlist must include `http://localhost:3000`.
+
+
+## Python backend migration
+
+See [Python backend migration plan](docs/python-backend-migration.md) for the migration sequence and feature-parity gates. The FastAPI CI workflow runs Python 3.12, Ruff, and Pytest independently. No production database migration or deployment has been performed.
