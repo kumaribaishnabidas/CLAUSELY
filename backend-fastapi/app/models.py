@@ -26,9 +26,15 @@ class OrganizationMember(Base):
     id: Mapped[str] = mapped_column(String, primary_key=True)
     user_id: Mapped[str] = mapped_column("userId", ForeignKey("User.id", ondelete="CASCADE"))
     organization_id: Mapped[str] = mapped_column("organizationId", ForeignKey("Organization.id", ondelete="CASCADE"))
-    role: Mapped[str] = mapped_column(String, default="MEMBER")
+    role: Mapped[str] = mapped_column(
+        SAEnum("OWNER", "ADMIN", "MEMBER", "REVIEWER", name="OrganizationRole"),
+        default="MEMBER",
+    )
     created_at: Mapped[datetime] = mapped_column("createdAt", DateTime, server_default=func.now())
-    __table_args__ = (Index("OrganizationMember_userId_organizationId_key", "userId", "organizationId", unique=True),)
+    __table_args__ = (
+        Index("OrganizationMember_userId_organizationId_key", "userId", "organizationId", unique=True),
+        Index("OrganizationMember_organizationId_role_idx", "organizationId", "role"),
+    )
 
 class RefreshSession(Base):
     __tablename__ = "RefreshSession"
@@ -41,6 +47,9 @@ class RefreshSession(Base):
 
 class Contract(Base):
     __tablename__ = "Contract"
+    __table_args__ = (
+        Index("Contract_organizationId_status_idx", "organizationId", "status"),
+    )
     id: Mapped[str] = mapped_column(String, primary_key=True)
     organization_id: Mapped[str] = mapped_column("organizationId", ForeignKey("Organization.id", ondelete="CASCADE"))
     title: Mapped[str] = mapped_column(String)
@@ -55,6 +64,11 @@ class Contract(Base):
 
 class ContractVersion(Base):
     __tablename__ = "ContractVersion"
+    __table_args__ = (
+        Index("ContractVersion_contractId_version_key", "contractId", "version", unique=True),
+        Index("ContractVersion_contractId_createdAt_idx", "contractId", "createdAt"),
+        Index("ContractVersion_processingStatus_createdAt_idx", "processingStatus", "createdAt"),
+    )
     id: Mapped[str] = mapped_column(String, primary_key=True)
     contract_id: Mapped[str] = mapped_column("contractId", ForeignKey("Contract.id", ondelete="CASCADE"))
     version: Mapped[int] = mapped_column()
@@ -71,6 +85,11 @@ class ContractVersion(Base):
 
 class AuditLog(Base):
     __tablename__ = "AuditLog"
+    __table_args__ = (
+        Index("AuditLog_organizationId_createdAt_idx", "organizationId", "createdAt"),
+        Index("AuditLog_entityType_entityId_createdAt_idx", "entityType", "entityId", "createdAt"),
+        Index("AuditLog_actorUserId_createdAt_idx", "actorUserId", "createdAt"),
+    )
     id: Mapped[str] = mapped_column(String, primary_key=True)
     organization_id: Mapped[str] = mapped_column("organizationId", String, index=True)
     actor_user_id: Mapped[str] = mapped_column("actorUserId", String)
