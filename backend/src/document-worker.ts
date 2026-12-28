@@ -6,6 +6,7 @@ import pdfParse from 'pdf-parse';
 import { segmentParagraphs } from './contracts/clause-segmentation';
 import { createClauseAnalysisProvider, validateClauseAnalysisSuggestions } from './contracts/clause-analysis.provider';
 import { findChangedClauseSequences, findRemovedClauseSequences } from './contracts/clause-reconciliation';
+import { resolveFinalContractProcessingStatus } from './contracts/contract-processing-status';
 
 const prisma = new PrismaClient();
 const pollIntervalMs = Number(process.env.DOCUMENT_WORKER_POLL_MS ?? 3000);
@@ -149,10 +150,14 @@ async function processNextDocument(): Promise<boolean> {
           processingStatus: { in: [DocumentProcessingStatus.PENDING, DocumentProcessingStatus.PROCESSING] },
         },
       });
-      if (remaining === 0) {
+      const failedVersions = await tx.contractVersion.count({
+        where: { contractId: candidate.contractId, processingStatus: DocumentProcessingStatus.FAILED },
+      });
+      const contractStatus = resolveFinalContractProcessingStatus(remaining, failedVersions);
+      if (contractStatus !== 'PROCESSING') {
         await tx.contract.updateMany({
           where: { id: candidate.contractId, status: 'PROCESSING' },
-          data: { status: 'READY_FOR_REVIEW' },
+          data: { status: contractStatus },
         });
       }
     });
@@ -175,10 +180,14 @@ async function processNextDocument(): Promise<boolean> {
           processingStatus: { in: [DocumentProcessingStatus.PENDING, DocumentProcessingStatus.PROCESSING] },
         },
       });
-      if (remaining === 0) {
+      const failedVersions = await tx.contractVersion.count({
+        where: { contractId: candidate.contractId, processingStatus: DocumentProcessingStatus.FAILED },
+      });
+      const contractStatus = resolveFinalContractProcessingStatus(remaining, failedVersions);
+      if (contractStatus !== 'PROCESSING') {
         await tx.contract.updateMany({
           where: { id: candidate.contractId, status: 'PROCESSING' },
-          data: { status: 'FAILED' },
+          data: { status: contractStatus },
         });
       }
     });
