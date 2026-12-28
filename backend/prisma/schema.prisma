@@ -91,10 +91,28 @@ model ContractVersion {
   processedAt      DateTime?
   createdAt        DateTime                 @default(now())
   contract         Contract                 @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  clauses          ContractClause[]
 
   @@unique([contractId, version])
   @@index([contractId, createdAt])
   @@index([processingStatus, createdAt])
+}
+
+model ContractClause {
+  id                String         @id @default(cuid())
+  contractVersionId String
+  sequence          Int
+  text              String
+  startOffset       Int
+  endOffset         Int
+  category          String         @default("UNCLASSIFIED")
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+  contractVersion   ContractVersion @relation(fields: [contractVersionId], references: [id], onDelete: Cascade)
+
+  @@unique([contractVersionId, sequence])
+  @@index([contractVersionId, startOffset])
+  @@index([category])
 }
 
 model RefreshSession {
