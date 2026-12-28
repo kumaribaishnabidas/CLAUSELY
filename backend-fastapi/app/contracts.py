@@ -303,8 +303,8 @@ def _segment_paragraphs(source: str) -> list[dict]:
             segments.append({
                 "sequence": len(segments) + 1,
                 "text": source[start:end],
-                "start_offset": start,
-                "end_offset": end,
+                "start_offset": len(source[:start].encode("utf-16-le")) // 2,
+                "end_offset": len(source[:end].encode("utf-16-le")) // 2,
             })
     return segments
 
@@ -392,7 +392,7 @@ async def review_contract_clause(
 ):
     category = body.get("category")
     review_status = body.get("reviewStatus")
-    if set(body) != {"category", "reviewStatus"} or category not in CLAUSE_CATEGORIES or review_status not in {"CONFIRMED", "REJECTED"}:
+    if set(body) != {"category", "reviewStatus"} or not isinstance(category, str) or not isinstance(review_status, str) or category not in CLAUSE_CATEGORIES or review_status not in {"CONFIRMED", "REJECTED"}:
         raise HTTPException(status_code=422, detail="A valid category and reviewStatus are required.")
     selected_organization = await _organization_id(user.id, organization_id, session)
     membership = await _membership(user.id, selected_organization, session)
