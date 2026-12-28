@@ -105,3 +105,73 @@ async def test_prisma_mapped_contract_records_round_trip(postgres_session):
     stored_clause = await session.get(ContractClause, clause_id)
     assert stored_clause.review_status == "CONFIRMED"
     assert stored_clause.category == "PAYMENT"
+
+
+@pytest.mark.asyncio
+async def test_contract_api_persists_changes_and_audit_events(postgres_session):
+    from httpx import ASGITransport, AsyncClient
+
+    from app.auth import get_current_user
+    from app.database import get_session
+    from app.main import app
+
+    session = postgres_session
+    user_id, organization_id = str(uuid4()), str(uuid4())
+    user = User(
+        id=user_id,
+        email=f"{user_id}@api-integration.test",
+        password_hash="argon2-test-hash",
+        full_name="API Integration Owner",
+    )
+    organization = Organization(id=organization_id, name="API Integration Workspace")
+    session.add_all([user, organization])
+    await session.flush()
+    session.add(OrganizationMember(
+        id=str(uuid4()), user_id=user_id, organization_id=organization_id,
+        role="OWNER",
+    ))
+    await session.commit()
+
+    async def override_session():
+        yield session
+
+    async def override_user():
+        return user
+
+    app.dependency_overrides[get_session] = override_session
+    app.dependency_overrides[get_current_user] = override_user
+    try:
+        async with AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://test"
+        ) as client:
+            created = await client.post(
+                "/api/v1/contracts",
+                json={
+                    "title": "API Verified Agreement",
+                    "counterparty": "Example Counterparty",
+                    "expiryDate": "2031-06-30",
+                    "noticePeriodDays": 45,
+                },
+            )
+            assert created.status_code == 201, created.text
+            contract_id = created.json()["id"]
+            assert created.json()["expiryDate"] == "2031-06-30"
+
+            updated = await client.patch(
+                f"/api/v1/contracts/{contract_id}",
+                json={"renewalDate": "2031-05-01"},
+            )
+            assert updated.status_code == 200, updated.text
+            assert updated.json()["renewalDate"] == "2031-05-01"
+
+            listed = await client.get("/api/v1/contracts")
+            assert listed.status_code == 200, listed.text
+            assert any(item["id"] == contract_id for item in listed.json())
+
+            audit = await client.get("/api/v1/contracts/audit-logs")
+            assert audit.status_code == 200, audit.text
+            actions = {item["action"] for item in audit.json()}
+            assert {"CONTRACT_CREATED", "CONTRACT_UPDATED"} <= actions
+    finally:
+        app.dependency_overrides.pop(get_session, None)
+        app.dependency_overrides.pop(get_current_user, None)
