@@ -12,7 +12,7 @@ from sqlalchemy.orm import selectinload
 
 from app.auth import get_current_user
 from app.database import get_session
-from app.models import AuditLog, Contract, ContractClause, ContractVersion, OrganizationMember, User
+from app.models import AuditLog, ClauseAnalysisSuggestion, Contract, ContractClause, ContractVersion, OrganizationMember, User
 
 router = APIRouter(prefix="/api/v1/contracts", tags=["contracts"])
 VALID_STATUSES = {"DRAFT", "PROCESSING", "READY_FOR_REVIEW", "ACTIVE", "ARCHIVED", "FAILED"}
@@ -433,3 +433,131 @@ async def review_contract_clause(
         "reviewedAt": clause.reviewed_at, "createdAt": clause.created_at,
         "updatedAt": clause.updated_at,
     }
+
+
+
+class ClauseSuggestionDecision(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    status: Literal["ACCEPTED", "REJECTED"]
+
+
+def _suggestion_json(item: ClauseAnalysisSuggestion) -> dict:
+    return {
+        "id": item.id,
+        "contractVersionId": item.contract_version_id,
+        "sequence": item.sequence,
+        "category": item.category,
+        "matchedEvidence": item.matched_evidence,
+        "startOffset": item.start_offset,
+        "endOffset": item.end_offset,
+        "methodVersion": item.method_version,
+        "status": item.status,
+        "createdAt": item.created_at,
+        "updatedAt": item.updated_at,
+    }
+
+
+@router.get("/{contract_id}/versions/{version_id}/suggestions")
+async def list_clause_suggestions(
+    contract_id: str,
+    version_id: str,
+    status: Literal["PENDING", "ACCEPTED", "REJECTED"] | None = Query(default=None),
+    organization_id: str | None = Header(default=None, alias="X-Organization-Id"),
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+):
+    selected_organization = await _organization_id(user.id, organization_id, session)
+    version = await session.scalar(
+        select(ContractVersion)
+        .join(Contract, Contract.id == ContractVersion.contract_id)
+        .where(
+            Contract.id == contract_id,
+            Contract.organization_id == selected_organization,
+            ContractVersion.id == version_id,
+        )
+    )
+    if version is None:
+        raise HTTPException(status_code=404, detail="Contract version was not found.")
+    statement = select(ClauseAnalysisSuggestion).where(
+        ClauseAnalysisSuggestion.contract_version_id == version.id
+    )
+    if status is not None:
+        statement = statement.where(ClauseAnalysisSuggestion.status == status)
+    suggestions = (await session.scalars(
+        statement.order_by(
+            ClauseAnalysisSuggestion.sequence.asc(),
+            ClauseAnalysisSuggestion.category.asc(),
+        )
+    )).all()
+    return [_suggestion_json(item) for item in suggestions]
+
+
+@router.patch(
+    "/{contract_id}/versions/{version_id}/suggestions/{suggestion_id}/decision"
+)
+async def decide_clause_suggestion(
+    contract_id: str,
+    version_id: str,
+    suggestion_id: str,
+    body: ClauseSuggestionDecision,
+    organization_id: str | None = Header(default=None, alias="X-Organization-Id"),
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+):
+    selected_organization = await _organization_id(user.id, organization_id, session)
+    membership = await _membership(user.id, selected_organization, session)
+    if membership.role not in EDIT_ROLES:
+        raise HTTPException(status_code=404, detail="Contract was not found for this account.")
+    version = await session.scalar(
+        select(ContractVersion)
+        .join(Contract, Contract.id == ContractVersion.contract_id)
+        .where(
+            Contract.id == contract_id,
+            Contract.organization_id == selected_organization,
+            ContractVersion.id == version_id,
+        )
+    )
+    if version is None:
+        raise HTTPException(status_code=404, detail="Contract version was not found.")
+    suggestion = await session.scalar(
+        select(ClauseAnalysisSuggestion).where(
+            ClauseAnalysisSuggestion.id == suggestion_id,
+            ClauseAnalysisSuggestion.contract_version_id == version.id,
+        )
+    )
+    if suggestion is None:
+        raise HTTPException(status_code=404, detail="Clause suggestion was not found.")
+
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    suggestion.status = body.status
+    suggestion.updated_at = now
+    if body.status == "ACCEPTED":
+        clause = await session.scalar(
+            select(ContractClause).where(
+                ContractClause.contract_version_id == version.id,
+                ContractClause.sequence == suggestion.sequence,
+            )
+        )
+        if clause is not None:
+            clause.category = suggestion.category
+            clause.review_status = "CONFIRMED"
+            clause.reviewed_by_user_id = user.id
+            clause.reviewed_at = now
+            clause.updated_at = now
+    session.add(AuditLog(
+        id=str(uuid4()),
+        organization_id=selected_organization,
+        actor_user_id=user.id,
+        action="CONTRACT_CLAUSE_SUGGESTION_DECIDED",
+        entity_type="CLAUSE_ANALYSIS_SUGGESTION",
+        entity_id=suggestion.id,
+        metadata_json={
+            "status": body.status,
+            "category": suggestion.category,
+            "contractId": contract_id,
+            "contractVersionId": version.id,
+        },
+    ))
+    await session.commit()
+    await session.refresh(suggestion)
+    return _suggestion_json(suggestion)
