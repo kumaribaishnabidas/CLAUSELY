@@ -28,13 +28,12 @@ def test_clause_suggestion_model_matches_prisma_table_contract():
         "updatedAt",
     }.issubset(table.columns.keys())
 
-    unique_constraints = [
-        constraint for constraint in table.constraints
-        if getattr(constraint, "columns", None) is not None and constraint.unique
+    unique_indexes = [
+        index for index in table.indexes if index.unique
     ]
     unique_columns = {
-        tuple(column.name for column in constraint.columns)
-        for constraint in unique_constraints
+        tuple(column.name for column in index.columns)
+        for index in unique_indexes
     }
     assert ("contractVersionId", "sequence", "category") in unique_columns
     assert "ClauseAnalysisSuggestion" in Base.metadata.tables
