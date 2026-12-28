@@ -21,11 +21,14 @@ bearer_scheme = HTTPBearer(auto_error=False)
 password_hasher = PasswordHash.recommended()
 ACCESS_SECONDS = settings.access_token_minutes * 60
 
+def _db_now() -> datetime:
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
 def _hash_token(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 def _encode(payload: dict, secret: str, expires: timedelta) -> str:
-    now = datetime.now(timezone.utc)
+    now = _db_now()
     return jwt.encode({**payload, "iat": now, "exp": now + expires}, secret, algorithm=settings.jwt_algorithm)
 
 async def _issue_tokens(session: AsyncSession, user: User) -> dict:
@@ -36,7 +39,7 @@ async def _issue_tokens(session: AsyncSession, user: User) -> dict:
         id=session_id,
         user_id=user.id,
         token_hash=_hash_token(refresh),
-        expires_at=datetime.now(timezone.utc) + timedelta(days=settings.refresh_token_days),
+        expires_at=_db_now() + timedelta(days=settings.refresh_token_days),
     ))
     await session.commit()
     return {"accessToken": access, "refreshToken": refresh, "tokenType": "Bearer", "expiresIn": ACCESS_SECONDS}
@@ -56,7 +59,7 @@ async def register(body: RegisterRequest, session: AsyncSession = Depends(get_se
     existing = await session.scalar(select(User.id).where(User.email == email))
     if existing:
         raise HTTPException(status_code=409, detail="An account with this email already exists.")
-    user = User(id=secrets.token_urlsafe(18), email=email, password_hash=password_hasher.hash(body.password), full_name=body.full_name.strip(), updated_at=datetime.now(timezone.utc))
+    user = User(id=secrets.token_urlsafe(18), email=email, password_hash=password_hasher.hash(body.password), full_name=body.full_name.strip(), updated_at=_db_now())
     organization = Organization(id=secrets.token_urlsafe(18), name=body.organization_name.strip(), updated_at=datetime.now(timezone.utc))
     session.add_all([user, organization])
     session.add(OrganizationMember(id=secrets.token_urlsafe(18), user_id=user.id, organization_id=organization.id, role="OWNER"))
@@ -103,7 +106,7 @@ async def logout(body: RefreshRequest, session: AsyncSession = Depends(get_sessi
         await session.execute(
             update(RefreshSession)
             .where(RefreshSession.id == payload["sid"], RefreshSession.user_id == payload["sub"], RefreshSession.token_hash == _hash_token(body.refresh_token), RefreshSession.revoked_at.is_(None))
-            .values(revoked_at=datetime.now(timezone.utc))
+            .values(revoked_at=_db_now())
         )
         await session.commit()
     except HTTPException:
