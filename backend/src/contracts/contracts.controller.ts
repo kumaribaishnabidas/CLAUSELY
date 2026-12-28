@@ -11,11 +11,16 @@ import {
   Query,
   Req,
   UseGuards,
+  UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
 import { ContractStatus } from '@prisma/client';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { memoryStorage } from 'multer';
 import { IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthenticatedRequest, JwtAccessGuard } from '../auth/jwt-access.guard';
+import { ContractDocumentService } from './contract-document.service';
 
 class UpdateContractDto {
   @IsOptional()
@@ -45,7 +50,10 @@ class CreateContractDto {
 @Controller('contracts')
 @UseGuards(JwtAccessGuard)
 export class ContractsController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly documents: ContractDocumentService,
+  ) {}
 
   /**
    * Resolve the organization from verified membership. A user with more than
@@ -190,6 +198,29 @@ export class ContractsController {
       });
       return updated;
     });
+  }
+
+  @Post(':id/versions/upload')
+  @UseInterceptors(FileInterceptor('file', {
+    storage: memoryStorage(),
+    limits: { fileSize: 25 * 1024 * 1024, files: 1 },
+  }))
+  async uploadVersion(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') id: string,
+    @UploadedFile() file?: Express.Multer.File,
+    @Headers('x-organization-id') organizationHeader?: string,
+  ) {
+    const organizationId = await this.organizationIdFor(req.user.id, organizationHeader);
+    const membership = await this.prisma.organizationMember.findUnique({
+      where: { userId_organizationId: { userId: req.user.id, organizationId } },
+      select: { role: true },
+    });
+    if (!membership || !['OWNER', 'ADMIN', 'REVIEWER'].includes(membership.role)) {
+      throw new NotFoundException('Contract was not found for this account.');
+    }
+    if (!file) throw new BadRequestException('A PDF file must be provided in the file field.');
+    return this.documents.uploadVersion(id, organizationId, req.user.id, file);
   }
 
   @Post(':id/archive')
