@@ -30,6 +30,12 @@ enum DocumentProcessingStatus {
   FAILED
 }
 
+enum ClauseReviewStatus {
+  PENDING
+  CONFIRMED
+  REJECTED
+}
+
 model User {
   id           String   @id @default(cuid())
   email        String   @unique
@@ -105,10 +111,13 @@ model ContractClause {
   text              String
   startOffset       Int
   endOffset         Int
-  category          String         @default("UNCLASSIFIED")
-  createdAt         DateTime       @default(now())
-  updatedAt         DateTime       @updatedAt
-  contractVersion   ContractVersion @relation(fields: [contractVersionId], references: [id], onDelete: Cascade)
+  category          String            @default("UNCLASSIFIED")
+  reviewStatus      ClauseReviewStatus @default(PENDING)
+  reviewedByUserId  String?
+  reviewedAt        DateTime?
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+  contractVersion   ContractVersion  @relation(fields: [contractVersionId], references: [id], onDelete: Cascade)
 
   @@unique([contractVersionId, sequence])
   @@index([contractVersionId, startOffset])
