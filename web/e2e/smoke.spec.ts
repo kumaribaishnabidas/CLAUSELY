@@ -32,3 +32,15 @@ test('unknown routes render the custom not-found page', async ({ page }) => {
   await page.goto('/route-that-does-not-exist');
   await expect(page.getByText('This page is not available.')).toBeVisible();
 });
+
+test('contract review workspace loads real API-shaped version data', async ({ page }) => {
+  await page.addInitScript(() => sessionStorage.setItem('clausely-session', JSON.stringify({accessToken:'test-access',refreshToken:'test-refresh',user:{fullName:'Test Reviewer',email:'reviewer@example.test'}})));
+  await page.route('**/api/v1/contracts/contract-1', route => route.fulfill({json:{id:'contract-1',title:'Supplier Services Agreement',counterparty:'Northwind',status:'READY_FOR_REVIEW',versions:[{id:'version-1',version:1,fileName:'agreement.pdf',processingStatus:'COMPLETED',createdAt:'2026-12-28T10:00:00.000Z'}]}}));
+  await page.route('**/api/v1/contracts/contract-1/versions/version-1/clauses?*', route => route.fulfill({json:{clauses:[{id:'clause-1',sequence:1,text:'Payment is due within thirty days.',category:'PAYMENT',reviewStatus:'PENDING'}],processingStatus:'COMPLETED',total:1}}));
+  await page.route('**/api/v1/contracts/contract-1/versions/version-1/suggestions', route => route.fulfill({json:[{id:'suggestion-1',sequence:1,category:'PAYMENT',matchedEvidence:'Payment is due',status:'PENDING'}]}));
+  await page.route('**/api/v1/contracts/contract-1/versions/version-1/text?*', route => route.fulfill({json:{text:'Payment is due within thirty days.',version:{processingStatus:'COMPLETED'}}}));
+  await page.goto('/contracts/contract-1');
+  await expect(page.getByRole('heading',{name:'Supplier Services Agreement'})).toBeVisible();
+  await expect(page.getByText('Payment is due within thirty days.')).toBeVisible();
+  await expect(page.getByRole('button',{name:'Accept suggestion'})).toBeVisible();
+});
