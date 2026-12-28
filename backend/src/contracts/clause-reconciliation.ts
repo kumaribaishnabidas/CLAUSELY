@@ -26,3 +26,14 @@ export function findChangedClauseSequences(
     })
     .map((clause) => clause.sequence);
 }
+
+/** Returns old sequences that no longer exist in the latest segmentation. */
+export function findRemovedClauseSequences(
+  existing: ClauseSourceSnapshot[],
+  current: ClauseSourceCandidate[],
+): number[] {
+  const currentSequences = new Set(current.map((clause) => clause.sequence));
+  return existing
+    .filter((clause) => !currentSequences.has(clause.sequence))
+    .map((clause) => clause.sequence);
+}
