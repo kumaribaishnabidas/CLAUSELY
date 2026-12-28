@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 
 const API = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:3001/api/v1";
@@ -25,6 +25,7 @@ export default function ContractReviewPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
 
   const request = useCallback(async (path: string, init: RequestInit = {}, token?: string) => {
     const response = await fetch(API + path, { ...init, headers: { "Content-Type": "application/json", ...(token ? { Authorization: "Bearer " + token } : {}), ...init.headers } });
@@ -67,6 +68,32 @@ export default function ContractReviewPage() {
     finally { setBusy(false); }
   }
 
+  async function uploadVersion(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!session || !selectedFile) return;
+    if (selectedFile.type !== "application/pdf" && !selectedFile.name.toLowerCase().endsWith(".pdf")) {
+      setError("Choose a PDF document.");
+      return;
+    }
+    const data = new FormData();
+    data.append("file", selectedFile);
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const response = await fetch(API + "/contracts/" + contractId + "/versions/upload", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + session.accessToken },
+        body: data,
+      });
+      const result = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(result?.message || "Document upload failed.");
+      setSelectedFile(null);
+      setNotice("PDF uploaded. Document processing has been queued.");
+      await load(session.accessToken);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not upload document.");
+    } finally { setBusy(false); }
+  }
+
   async function decideSuggestion(suggestion: Suggestion, status: "ACCEPTED" | "REJECTED") {
     if (!session || !versionId) return;
     setBusy(true); setError(""); setNotice("");
@@ -95,6 +122,11 @@ export default function ContractReviewPage() {
     <header className="top"><div><p className="eyebrow">CONTRACT / REVIEW</p><h1>{contract.title}</h1><p className="muted">{contract.counterparty || "Counterparty not specified"} · {contract.status.replaceAll("_"," ")}</p></div><a className="button-link" href="/">All contracts</a></header>
     {error && <p className="error" role="alert">{error}</p>}{notice && <p className="success" role="status">{notice}</p>}
     <section className="panel"><div className="section-head"><div><h3>Document versions</h3><p>Choose a processed PDF version to inspect its extracted content.</p></div><span className="tag">{processing || "NO VERSION"}</span></div>
+      <form className="form upload-form" onSubmit={uploadVersion}>
+        <label>Upload a new PDF version<input type="file" accept="application/pdf,.pdf" onChange={e=>setSelectedFile(e.target.files?.[0]||null)} required /></label>
+        <p className="muted">PDF only. Maximum file size: 25 MB.</p>
+        <button className="primary" disabled={busy || !selectedFile}>{busy ? "Uploading…" : "Upload document version"}</button>
+      </form>
       {contract.versions.length ? <div className="version-list">{contract.versions.map(v=><button key={v.id} className={versionId===v.id?"version-choice selected":"version-choice"} onClick={()=>void chooseVersion(v.id)} disabled={busy}><strong>Version {v.version}</strong><span>{v.fileName}</span><small>{v.processingStatus} · {new Date(v.createdAt).toLocaleString()}</small></button>)}</div> : <p className="empty">No document version has been uploaded. Upload a PDF from the contract overview.</p>}
     </section>
     {versionId && <div className="columns review-columns">
