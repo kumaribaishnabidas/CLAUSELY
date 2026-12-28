@@ -18,7 +18,7 @@ Python 3.12, FastAPI, Pydantic v2, SQLAlchemy 2, Alembic, PostgreSQL 16, Redis, 
 - GET /api/v1/contracts/{contract_id}/versions/{version_id}/clauses: offset/limit pagination (maximum 500), stable UTF-16 source offsets, and idempotent initial paragraph segmentation.
 - PATCH /api/v1/contracts/{contract_id}/versions/{version_id}/clauses/{clause_id}/review: role-gated category and review decision with an audit record in the same transaction.
 
-Organization selection uses X-Organization-Id when a user belongs to multiple workspaces. The Python service maps existing Prisma tables. PDF upload, extraction processing, PDF upload, extraction processing, clause suggestions, and renewal schedule operations remain on NestJS. Clause paragraph segmentation is materialized idempotently from completed extracted text on first clause-list access; human review is restricted to OWNER, ADMIN, and REVIEWER roles. The Python version/text endpoints read existing mapped ContractVersion records; they do not perform file upload or extraction.
+Organization selection uses X-Organization-Id when a user belongs to multiple workspaces. The Python service maps existing Prisma tables. PDF upload, extraction processing, clause suggestions, and renewal schedule operations remain on NestJS. Clause paragraph segmentation is materialized idempotently from completed extracted text on first clause-list access; human review is restricted to OWNER, ADMIN, and REVIEWER roles. The Python version/text endpoints read existing mapped ContractVersion records; they do not perform file upload or extraction.
 
 ## Migration safeguards
 
