@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { isAbsolute, resolve, sep } from 'node:path';
 import pdfParse from 'pdf-parse';
 import { segmentParagraphs } from './contracts/clause-segmentation';
-import { KeywordRulesClauseAnalysisProvider } from './contracts/clause-analysis.provider';
+import { KeywordRulesClauseAnalysisProvider, validateClauseAnalysisSuggestions } from './contracts/clause-analysis.provider';
 
 const prisma = new PrismaClient();
 const pollIntervalMs = Number(process.env.DOCUMENT_WORKER_POLL_MS ?? 3000);
@@ -73,7 +73,7 @@ async function processNextDocument(): Promise<boolean> {
             ...clause,
           })),
         });
-        const suggestions = await clauseAnalysisProvider.analyze(clauses);
+        const providerSuggestions = await clauseAnalysisProvider.analyze(clauses);\n        const suggestions = validateClauseAnalysisSuggestions(clauses, providerSuggestions);
         if (suggestions.length > 0) {
           await tx.clauseAnalysisSuggestion.createMany({
             data: suggestions.map((suggestion) => ({
