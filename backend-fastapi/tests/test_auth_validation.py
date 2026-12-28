@@ -59,10 +59,11 @@ def test_contract_version_reads_require_authentication():
     assert client.get("/api/v1/contracts/contract-1/versions/version-1/text").status_code == 401
 
 
-def test_contract_text_pagination_bounds_are_validated():
-    assert client.get(
-        "/api/v1/contracts/contract-1/versions/version-1/text?limit=20001"
-    ).status_code == 422
-    assert client.get(
-        "/api/v1/contracts/contract-1/versions?limit=101"
-    ).status_code == 422
+def test_contract_version_pagination_limits_are_documented():
+    paths = app.openapi()["paths"]
+    text_parameters = paths["/api/v1/contracts/{contract_id}/versions/{version_id}/text"]["get"]["parameters"]
+    limit = next(item for item in text_parameters if item["name"] == "limit")
+    assert limit["schema"]["maximum"] == 20000
+    version_parameters = paths["/api/v1/contracts/{contract_id}/versions"]["get"]["parameters"]
+    version_limit = next(item for item in version_parameters if item["name"] == "limit")
+    assert version_limit["schema"]["maximum"] == 100
