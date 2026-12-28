@@ -100,3 +100,38 @@ class ContractClause(Base):
     reviewed_at: Mapped[datetime | None] = mapped_column("reviewedAt", DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column("createdAt", DateTime, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column("updatedAt", DateTime, server_default=func.now())
+
+
+class ClauseAnalysisSuggestion(Base):
+    __tablename__ = "ClauseAnalysisSuggestion"
+    __table_args__ = (
+        Index(
+            "ClauseAnalysisSuggestion_contractVersionId_sequence_category_key",
+            "contractVersionId", "sequence", "category", unique=True,
+        ),
+        Index(
+            "ClauseAnalysisSuggestion_contractVersionId_status_idx",
+            "contractVersionId", "status",
+        ),
+    )
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    contract_version_id: Mapped[str] = mapped_column(
+        "contractVersionId",
+        ForeignKey("ContractVersion.id", ondelete="CASCADE"),
+    )
+    sequence: Mapped[int] = mapped_column()
+    category: Mapped[str] = mapped_column(String)
+    matched_evidence: Mapped[str] = mapped_column("matchedEvidence", Text)
+    start_offset: Mapped[int] = mapped_column("startOffset")
+    end_offset: Mapped[int] = mapped_column("endOffset")
+    method_version: Mapped[str] = mapped_column("methodVersion", String)
+    status: Mapped[str] = mapped_column(
+        SAEnum("PENDING", "ACCEPTED", "REJECTED", name="ClauseSuggestionStatus"),
+        default="PENDING",
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        "createdAt", DateTime, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        "updatedAt", DateTime, server_default=func.now()
+    )
