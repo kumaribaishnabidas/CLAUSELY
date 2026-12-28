@@ -19,6 +19,9 @@ export default function ContractReviewPage() {
   const [contract, setContract] = useState<Contract | null>(null);
   const [versionId, setVersionId] = useState("");
   const [clauses, setClauses] = useState<Clause[]>([]);
+  const [nextClauseOffset, setNextClauseOffset] = useState<number | null>(null);
+  const [nextTextOffset, setNextTextOffset] = useState<number | null>(null);
+  const [totalCharacters, setTotalCharacters] = useState(0);
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [documentText, setDocumentText] = useState("");
   const [processing, setProcessing] = useState("");
@@ -41,8 +44,11 @@ export default function ContractReviewPage() {
       request(`/contracts/${contractId}/versions/${selectedId}/text?limit=20000`, {}, token),
     ]);
     setClauses(clauseData.clauses || []);
+    setNextClauseOffset(clauseData.nextOffset ?? null);
     setSuggestions(suggestionData || []);
     setDocumentText(textData.text || "");
+    setNextTextOffset(textData.nextOffset ?? null);
+    setTotalCharacters(textData.totalCharacters ?? (textData.text || "").length);
     setProcessing(textData.version?.processingStatus || clauseData.processingStatus || "");
   }, [contractId, request]);
 
@@ -65,6 +71,28 @@ export default function ContractReviewPage() {
     setVersionId(id); setBusy(true); setError("");
     try { await loadVersion(session.accessToken, id); }
     catch (e) { setError(e instanceof Error ? e.message : "Could not load version."); }
+    finally { setBusy(false); }
+  }
+
+  async function loadMoreClauses() {
+    if (!session || !versionId || nextClauseOffset === null) return;
+    setBusy(true); setError("");
+    try {
+      const data = await request(`/contracts/${contractId}/versions/${versionId}/clauses?offset=${nextClauseOffset}&limit=200`, {}, session.accessToken);
+      setClauses(current => [...current, ...(data.clauses || [])]);
+      setNextClauseOffset(data.nextOffset ?? null);
+    } catch (e) { setError(e instanceof Error ? e.message : "Could not load more clauses."); }
+    finally { setBusy(false); }
+  }
+
+  async function loadMoreText() {
+    if (!session || !versionId || nextTextOffset === null) return;
+    setBusy(true); setError("");
+    try {
+      const data = await request(`/contracts/${contractId}/versions/${versionId}/text?offset=${nextTextOffset}&limit=20000`, {}, session.accessToken);
+      setDocumentText(current => current + (data.text || ""));
+      setNextTextOffset(data.nextOffset ?? null);
+    } catch (e) { setError(e instanceof Error ? e.message : "Could not load more document text."); }
     finally { setBusy(false); }
   }
 
@@ -133,11 +161,11 @@ export default function ContractReviewPage() {
       <section className="panel"><div className="section-head"><div><h3>Clause suggestions</h3><p>Automated classifications are provisional until a reviewer accepts them.</p></div><span className="count">{suggestions.filter(s=>s.status==="PENDING").length} pending</span></div>
         {suggestions.length ? suggestions.map(s=><article className="review-item" key={s.id}><div className="section-head"><strong>Clause {s.sequence} · {s.category.replaceAll("_"," ")}</strong><span className="tag">{s.status}</span></div><p>{s.matchedEvidence}</p>{s.status==="PENDING"&&<div className="actions"><button className="primary" disabled={busy} onClick={()=>void decideSuggestion(s,"ACCEPTED")}>Accept suggestion</button><button className="secondary" disabled={busy} onClick={()=>void decideSuggestion(s,"REJECTED")}>Reject</button></div>}</article>) : <p className="empty">No suggestions are available for this version yet.</p>}
       </section>
-      <section className="panel"><div className="section-head"><div><h3>Reviewed clauses</h3><p>Confirm or reject classifications with a human review decision.</p></div><span className="count">{clauses.length} clauses</span></div>
-        {clauses.length ? clauses.map(c=><ClauseReviewItem key={c.id} clause={c} busy={busy} onReview={reviewClause}/>) : <p className="empty">Clause segments will appear after document extraction completes.</p>}
+      <section className="panel"><div className="section-head"><div><h3>Reviewed clauses</h3><p>Confirm or reject classifications with a human review decision.</p></div><span className="count">{clauses.length} loaded</span></div>
+        {clauses.length ? clauses.map(c=><ClauseReviewItem key={c.id} clause={c} busy={busy} onReview={reviewClause}/>) : <p className="empty">Clause segments will appear after document extraction completes.</p>}{nextClauseOffset !== null && <button className="secondary" disabled={busy} onClick={()=>void loadMoreClauses()}>Load more clauses</button>}
       </section>
     </div>}
-    <section className="panel"><div className="section-head"><div><h3>Extracted document text</h3><p>Read-only text extracted from the selected PDF version.</p></div><span className="count">{documentText.length.toLocaleString()} characters loaded</span></div><pre className="document-text">{documentText || "Text is not available yet. Confirm that the PDF processing worker is running and the document is text-readable."}</pre></section>
+    <section className="panel"><div className="section-head"><div><h3>Extracted document text</h3><p>Read-only text extracted from the selected PDF version.</p></div><span className="count">{documentText.length.toLocaleString()} of {totalCharacters.toLocaleString()} characters</span></div><pre className="document-text">{documentText || "Text is not available yet. Confirm that the PDF processing worker is running and the document is text-readable."}</pre>{nextTextOffset !== null && <button className="secondary" disabled={busy} onClick={()=>void loadMoreText()}>Load next 20,000 characters</button>}</section>
     <footer className="footer"><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/">Workspace</a></footer>
   </section></main>;
 }
