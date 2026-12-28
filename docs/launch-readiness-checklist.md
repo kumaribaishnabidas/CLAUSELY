@@ -7,11 +7,11 @@ This is an evidence-based checklist, not a claim of launch readiness. A checked 
 - [x] Clear primary action: create a contract; upload a PDF to a contract.
 - [x] Real product workflow: authenticated contract records and document upload call the API.
 - [x] Responsive layout baseline.
-- [x] Explicit loading/error/empty state handling is being added to the initial workspace.
+- [x] Explicit loading, empty and retry states are implemented in the initial workspace.
 - [x] Human review is clearly distinguished from automated clause suggestions.
 - [ ] Clause review, document viewer, risk and audit-history pages.
 - [ ] Reusable data table with filtering, sorting, pagination and bulk actions.
-- [ ] Command palette and keyboard shortcuts.
+- [x] Command palette (Ctrl/Cmd+K) and keyboard shortcuts.
 - [ ] Autosave for long-form review notes (only when a notes feature exists).
 - [ ] Onboarding and workspace setup completion.
 - [ ] Verify all forms, keyboard navigation, contrast and screen-reader announcements.
@@ -56,7 +56,7 @@ This is an evidence-based checklist, not a claim of launch readiness. A checked 
 | Optimistic updates | Not yet; mutations wait for server confirmation |
 | Skeleton loaders | Add to initial list loading |
 | Command palette | Planned |
-| Persistent sidebar | Desktop baseline exists; mobile navigation needs completion |
+| Persistent sidebar | Desktop sidebar and compact mobile navigation are implemented; device-level verification remains open |
 | Loading, empty and error states | Initial workspace coverage |
 | Autosave | Not applicable until editable review notes exist |
 | Debouncing / throttling | Not yet required by current screens |
