@@ -175,3 +175,64 @@ async def test_contract_api_persists_changes_and_audit_events(postgres_session):
     finally:
         app.dependency_overrides.pop(get_session, None)
         app.dependency_overrides.pop(get_current_user, None)
+
+
+@pytest.mark.asyncio
+async def test_renewal_schedule_includes_overdue_and_excludes_archived(postgres_session):
+    from datetime import timedelta
+    from httpx import ASGITransport, AsyncClient
+
+    from app.auth import get_current_user
+    from app.database import get_session
+    from app.main import app
+
+    session = postgres_session
+    user_id, organization_id = str(uuid4()), str(uuid4())
+    user = User(
+        id=user_id, email=f"{user_id}@renewal.test",
+        password_hash="argon2-test-hash", full_name="Renewal Owner",
+    )
+    session.add_all([user, Organization(id=organization_id, name="Renewal Workspace")])
+    await session.flush()
+    session.add(OrganizationMember(
+        id=str(uuid4()), user_id=user_id, organization_id=organization_id, role="OWNER",
+    ))
+    today = date.today()
+    overdue_id, upcoming_id, archived_id = str(uuid4()), str(uuid4()), str(uuid4())
+    session.add_all([
+        Contract(
+            id=overdue_id, organization_id=organization_id, title="Overdue Agreement",
+            status="ACTIVE", expiry_date=today - timedelta(days=2),
+        ),
+        Contract(
+            id=upcoming_id, organization_id=organization_id, title="Upcoming Agreement",
+            status="ACTIVE", renewal_date=today + timedelta(days=20),
+        ),
+        Contract(
+            id=archived_id, organization_id=organization_id, title="Archived Agreement",
+            status="ARCHIVED", expiry_date=today + timedelta(days=5),
+        ),
+    ])
+    await session.commit()
+
+    async def override_session():
+        yield session
+
+    async def override_user():
+        return user
+
+    app.dependency_overrides[get_session] = override_session
+    app.dependency_overrides[get_current_user] = override_user
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            response = await client.get("/api/v1/contracts/renewals/upcoming?days=30")
+        assert response.status_code == 200, response.text
+        results = response.json()
+        result_ids = {item["id"] for item in results}
+        assert result_ids == {overdue_id, upcoming_id}
+        overdue = next(item for item in results if item["id"] == overdue_id)
+        assert overdue["isOverdue"] is True
+        assert overdue["daysUntilDeadline"] == -2
+    finally:
+        app.dependency_overrides.pop(get_session, None)
+        app.dependency_overrides.pop(get_current_user, None)
