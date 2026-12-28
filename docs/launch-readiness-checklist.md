@@ -14,7 +14,7 @@ This is an evidence-based checklist, not a claim of launch readiness. A checked 
 - [x] Command palette (Ctrl/Cmd+K) and keyboard shortcuts.
 - [ ] Autosave for long-form review notes (only when a notes feature exists).
 - [ ] Onboarding and workspace setup completion.
-- [ ] Verify all forms, keyboard navigation, contrast and screen-reader announcements.
+- [ ] Complete accessibility checks for keyboard navigation, contrast and screen-reader announcements.
 - [ ] Test every internal and external link on the deployed domain.
 
 ## Launch and discoverability
@@ -40,7 +40,7 @@ This is an evidence-based checklist, not a claim of launch readiness. A checked 
 - [x] Input DTO validation rejects unknown fields.
 - [x] PDF size, extension, MIME and signature checks; private local storage.
 - [x] Exact CORS origin allowlist and baseline security headers.
-- [ ] Automated secret scanning of repository history and CI.
+- [x] Gitleaks CI scans repository content and commit history.
 - [ ] Rate limiting for authentication, uploads and expensive endpoints.
 - [ ] Production HttpOnly/Secure/SameSite cookie-based session architecture and CSRF strategy.
 - [ ] Production HTTPS, TLS termination and trusted-proxy verification.
