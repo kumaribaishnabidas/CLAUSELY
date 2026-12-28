@@ -1,5 +1,7 @@
 import {
   KeywordRulesClauseAnalysisProvider,
+  OpenAICompatibleClauseAnalysisProvider,
+  createClauseAnalysisProvider,
   validateClauseAnalysisSuggestions,
 } from './clause-analysis.provider';
 
@@ -71,5 +73,81 @@ describe('validateClauseAnalysisSuggestions', () => {
   it('rejects missing method version metadata', () => {
     expect(() => validateClauseAnalysisSuggestions(clauses, [{ ...valid, methodVersion: '' }]))
       .toThrow('valid method version');
+  });
+});
+
+
+describe('configured clause analysis providers', () => {
+  it('keeps keyword rules as the default provider', () => {
+    expect(createClauseAnalysisProvider({}).providerId).toBe('keyword-rules');
+  });
+
+  it('rejects unknown provider configuration', () => {
+    expect(() => createClauseAnalysisProvider({ CLAUSE_ANALYSIS_PROVIDER: 'unknown' }))
+      .toThrow('must be keyword-rules or openai-compatible');
+  });
+
+  it('requires credentials and model configuration for remote analysis', () => {
+    expect(() => createClauseAnalysisProvider({ CLAUSE_ANALYSIS_PROVIDER: 'openai-compatible' }))
+      .toThrow('API key is required');
+  });
+
+  it('parses a remote completion and stamps model and prompt provenance', async () => {
+    const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        choices: [{
+          message: {
+            content: JSON.stringify({
+              suggestions: [{
+                sequence: 1,
+                category: 'PAYMENT',
+                matchedEvidence: 'pay',
+                startOffset: 19,
+                endOffset: 22,
+              }],
+            }),
+          },
+        }],
+      }),
+    } as Response);
+    try {
+      const provider = new OpenAICompatibleClauseAnalysisProvider({
+        apiKey: 'test-secret',
+        baseUrl: 'https://api.example.test/v1',
+        model: 'test-model',
+      });
+      const result = await provider.analyze([{
+        sequence: 1,
+        text: 'The customer shall pay all invoices.',
+        startOffset: 0,
+      }]);
+      expect(result).toEqual([expect.objectContaining({
+        sequence: 1,
+        category: 'PAYMENT',
+        matchedEvidence: 'pay',
+        startOffset: 19,
+        endOffset: 22,
+        methodVersion: 'OPENAI_COMPATIBLE:test-model:CLAUSE_ANALYSIS_PROMPT_V1',
+      })]);
+      expect(fetchSpy).toHaveBeenCalledWith(
+        'https://api.example.test/v1/chat/completions',
+        expect.objectContaining({
+          method: 'POST',
+          headers: expect.objectContaining({ authorization: 'Bearer test-secret' }),
+        }),
+      );
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it('rejects non-HTTPS remote endpoints', () => {
+    expect(() => new OpenAICompatibleClauseAnalysisProvider({
+      apiKey: 'test-secret',
+      baseUrl: 'http://api.example.test/v1',
+      model: 'test-model',
+    })).toThrow('must use HTTPS');
   });
 });
