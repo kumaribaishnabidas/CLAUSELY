@@ -4,13 +4,14 @@ import { readFile } from 'node:fs/promises';
 import { isAbsolute, resolve, sep } from 'node:path';
 import pdfParse from 'pdf-parse';
 import { segmentParagraphs } from './contracts/clause-segmentation';
-import { suggestClauseCategories } from './contracts/clause-suggestions';
+import { KeywordRulesClauseAnalysisProvider } from './contracts/clause-analysis.provider';
 
 const prisma = new PrismaClient();
 const pollIntervalMs = Number(process.env.DOCUMENT_WORKER_POLL_MS ?? 3000);
 const staleProcessingMs = Number(process.env.DOCUMENT_WORKER_STALE_MS ?? 30 * 60 * 1000);
 const storageRoot = resolve(process.env.CONTRACT_STORAGE_DIR ?? './var/contracts');
 let stopping = false;
+const clauseAnalysisProvider = new KeywordRulesClauseAnalysisProvider();
 
 async function processNextDocument(): Promise<boolean> {
   const staleBefore = new Date(Date.now() - staleProcessingMs);
@@ -72,7 +73,7 @@ async function processNextDocument(): Promise<boolean> {
             ...clause,
           })),
         });
-        const suggestions = suggestClauseCategories(clauses);
+        const suggestions = await clauseAnalysisProvider.analyze(clauses);
         if (suggestions.length > 0) {
           await tx.clauseAnalysisSuggestion.createMany({
             data: suggestions.map((suggestion) => ({
