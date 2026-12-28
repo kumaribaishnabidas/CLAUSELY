@@ -79,3 +79,24 @@ class AuditLog(Base):
     entity_id: Mapped[str] = mapped_column("entityId", String)
     metadata_json: Mapped[dict | None] = mapped_column("metadata", JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column("createdAt", DateTime, server_default=func.now())
+
+
+class ContractClause(Base):
+    __tablename__ = "ContractClause"
+    __table_args__ = (
+        Index("ContractClause_contractVersionId_sequence_key", "contractVersionId", "sequence", unique=True),
+        Index("ContractClause_contractVersionId_startOffset_idx", "contractVersionId", "startOffset"),
+        Index("ContractClause_category_idx", "category"),
+    )
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    contract_version_id: Mapped[str] = mapped_column("contractVersionId", ForeignKey("ContractVersion.id", ondelete="CASCADE"))
+    sequence: Mapped[int] = mapped_column()
+    text: Mapped[str] = mapped_column(Text)
+    start_offset: Mapped[int] = mapped_column("startOffset")
+    end_offset: Mapped[int] = mapped_column("endOffset")
+    category: Mapped[str] = mapped_column(String, default="UNCLASSIFIED")
+    review_status: Mapped[str] = mapped_column("reviewStatus", SAEnum("PENDING", "CONFIRMED", "REJECTED", name="ClauseReviewStatus"), default="PENDING")
+    reviewed_by_user_id: Mapped[str | None] = mapped_column("reviewedByUserId", String, nullable=True)
+    reviewed_at: Mapped[datetime | None] = mapped_column("reviewedAt", DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column("createdAt", DateTime, server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column("updatedAt", DateTime, server_default=func.now())
