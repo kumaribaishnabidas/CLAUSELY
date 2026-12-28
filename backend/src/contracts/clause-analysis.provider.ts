@@ -50,7 +50,7 @@ export class OpenAICompatibleClauseAnalysisProvider implements ClauseAnalysisPro
 
   async analyze(clauses: ClauseAnalysisInput[]): Promise<ClauseSuggestionCandidate[]> {
     if (clauses.length === 0) return [];
-    const endpoint = this.options.baseUrl.replace(/\\/+$/, '') + '/chat/completions';
+    let baseUrl = this.options.baseUrl;\n    while (baseUrl.endsWith('/')) baseUrl = baseUrl.slice(0, -1);\n    const endpoint = baseUrl + '/chat/completions';
     const response = await fetch(endpoint, {
       method: 'POST',
       headers: {
