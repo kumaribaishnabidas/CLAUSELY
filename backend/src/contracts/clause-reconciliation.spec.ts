@@ -1,4 +1,4 @@
-import { findChangedClauseSequences } from './clause-reconciliation';
+import { findChangedClauseSequences, findRemovedClauseSequences } from './clause-reconciliation';
 
 describe('findChangedClauseSequences', () => {
   const source = [
