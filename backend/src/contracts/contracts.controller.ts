@@ -17,7 +17,7 @@ import {
 import { ContractStatus } from '@prisma/client';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
-import { IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import { IsIn, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthenticatedRequest, JwtAccessGuard } from '../auth/jwt-access.guard';
 import { ContractDocumentService } from './contract-document.service';
@@ -33,6 +33,27 @@ class UpdateContractDto {
   @IsString()
   @MaxLength(200)
   counterparty?: string;
+}
+
+class ReviewClauseDto {
+  @IsString()
+  @IsIn([
+    'PAYMENT',
+    'TERMINATION',
+    'CONFIDENTIALITY',
+    'LIABILITY',
+    'INDEMNIFICATION',
+    'INTELLECTUAL_PROPERTY',
+    'DATA_PROTECTION',
+    'GOVERNING_LAW',
+    'RENEWAL',
+    'GENERAL',
+  ])
+  category!: string;
+
+  @IsString()
+  @IsIn(['CONFIRMED', 'REJECTED'])
+  reviewStatus!: 'CONFIRMED' | 'REJECTED';
 }
 
 class CreateContractDto {
@@ -261,6 +282,71 @@ export class ContractsController {
         },
       });
       return archived;
+    });
+  }
+
+  @Patch(':id/versions/:versionId/clauses/:clauseId/review')
+  async reviewClause(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') id: string,
+    @Param('versionId') versionId: string,
+    @Param('clauseId') clauseId: string,
+    @Body() body: ReviewClauseDto,
+    @Headers('x-organization-id') organizationHeader?: string,
+  ) {
+    const organizationId = await this.organizationIdFor(req.user.id, organizationHeader);
+    const membership = await this.prisma.organizationMember.findUnique({
+      where: { userId_organizationId: { userId: req.user.id, organizationId } },
+      select: { role: true },
+    });
+    if (!membership || !['OWNER', 'ADMIN', 'REVIEWER'].includes(membership.role)) {
+      throw new NotFoundException('Contract was not found for this account.');
+    }
+
+    const contract = await this.prisma.contract.findFirst({
+      where: { id, organizationId },
+      select: { id: true },
+    });
+    if (!contract) throw new NotFoundException('Contract was not found.');
+
+    const version = await this.prisma.contractVersion.findFirst({
+      where: { id: versionId, contractId: contract.id },
+      select: { id: true },
+    });
+    if (!version) throw new NotFoundException('Contract version was not found.');
+
+    const clause = await this.prisma.contractClause.findFirst({
+      where: { id: clauseId, contractVersionId: version.id },
+      select: { id: true },
+    });
+    if (!clause) throw new NotFoundException('Clause was not found.');
+
+    return this.prisma.$transaction(async (tx) => {
+      const reviewed = await tx.contractClause.update({
+        where: { id: clause.id },
+        data: {
+          category: body.category,
+          reviewStatus: body.reviewStatus,
+          reviewedByUserId: req.user.id,
+          reviewedAt: new Date(),
+        },
+      });
+      await tx.auditLog.create({
+        data: {
+          organizationId,
+          actorUserId: req.user.id,
+          action: 'CONTRACT_CLAUSE_REVIEWED',
+          entityType: 'CONTRACT_CLAUSE',
+          entityId: clause.id,
+          metadata: {
+            category: body.category,
+            reviewStatus: body.reviewStatus,
+            contractId: contract.id,
+            contractVersionId: version.id,
+          },
+        },
+      });
+      return reviewed;
     });
   }
 
