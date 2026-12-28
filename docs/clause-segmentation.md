@@ -51,3 +51,27 @@ A version that has not completed extraction has no available clause segments. A 
 ## Scope and limitations
 
 The worker does not assign legal categories, determine risk, or generate legal conclusions. The category is only a reviewer-entered label. A confirmed category means a human reviewer confirmed the label, not that the contract is legally compliant or safe. Risk scoring and AI-assisted suggestions require a separately designed, evidence-grounded workflow.
+
+## Evidence-linked category suggestions
+
+The document worker also creates provisional category suggestions using the versioned `KEYWORD_RULES_V1` rule set. These are transparent keyword matches, not an AI model output and not legal-risk findings. Each suggestion stores the matched source phrase and exact absolute source offsets, along with its method version. A clause can receive more than one category suggestion.
+
+List suggestions:
+
+`GET /api/v1/contracts/:id/versions/:versionId/suggestions?status=PENDING`
+
+The optional status filter accepts `PENDING`, `ACCEPTED`, or `REJECTED`.
+
+A workspace OWNER, ADMIN, or REVIEWER can decide a suggestion:
+
+`PATCH /api/v1/contracts/:id/versions/:versionId/suggestions/:suggestionId/decision`
+
+Body:
+
+```json
+{ "status": "ACCEPTED" }
+```
+
+Accepting a suggestion applies its category to the corresponding clause and records the reviewer and timestamp as a confirmed human review. Rejecting a suggestion records the decision but does not alter the clause category or review status. Both decisions create an organization audit event.
+
+These keyword suggestions can miss relevant clauses or match terms without understanding their legal context. They are navigation and review aids only. They do not establish enforceability, compliance, or legal risk, and must not replace qualified human review.
