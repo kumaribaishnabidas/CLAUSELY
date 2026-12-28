@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { isAbsolute, resolve, sep } from 'node:path';
 import pdfParse from 'pdf-parse';
 import { segmentParagraphs } from './contracts/clause-segmentation';
+import { suggestClauseCategories } from './contracts/clause-suggestions';
 
 const prisma = new PrismaClient();
 const pollIntervalMs = Number(process.env.DOCUMENT_WORKER_POLL_MS ?? 3000);
@@ -51,6 +52,9 @@ async function processNextDocument(): Promise<boolean> {
       await tx.contractClause.deleteMany({
         where: { contractVersionId: candidate.id },
       });
+      await tx.clauseAnalysisSuggestion.deleteMany({
+        where: { contractVersionId: candidate.id },
+      });
       if (clauses.length > 0) {
         await tx.contractClause.createMany({
           data: clauses.map((clause) => ({
@@ -58,6 +62,15 @@ async function processNextDocument(): Promise<boolean> {
             ...clause,
           })),
         });
+        const suggestions = suggestClauseCategories(clauses);
+        if (suggestions.length > 0) {
+          await tx.clauseAnalysisSuggestion.createMany({
+            data: suggestions.map((suggestion) => ({
+              contractVersionId: candidate.id,
+              ...suggestion,
+            })),
+          });
+        }
       }
       const remaining = await tx.contractVersion.count({
         where: {
