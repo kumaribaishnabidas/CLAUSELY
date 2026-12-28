@@ -141,7 +141,16 @@ export class ContractsController {
         organizationId,
         ...(status ? { status: status as ContractStatus } : {}),
       },
-      include: { versions: { orderBy: { version: 'desc' }, take: 1 } },
+      include: { versions: { orderBy: { version: 'desc' }, take: 1, select: {
+          id: true,
+          version: true,
+          fileName: true,
+          mimeType: true,
+          checksum: true,
+          processingStatus: true,
+          processedAt: true,
+          createdAt: true,
+        } } },
       orderBy: { updatedAt: 'desc' },
     });
   }
@@ -593,6 +602,62 @@ export class ContractsController {
     };
   }
 
+
+  @Get(':id/versions')
+  async listVersions(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') id: string,
+    @Headers('x-organization-id') organizationHeader?: string,
+    @Query('offset') offsetValue?: string,
+    @Query('limit') limitValue?: string,
+  ) {
+    const offset = offsetValue === undefined ? 0 : Number(offsetValue);
+    const limit = limitValue === undefined ? 20 : Number(limitValue);
+    if (!Number.isSafeInteger(offset) || offset < 0) {
+      throw new BadRequestException('offset must be a non-negative integer.');
+    }
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) {
+      throw new BadRequestException('limit must be an integer between 1 and 100.');
+    }
+
+    const organizationId = await this.organizationIdFor(req.user.id, organizationHeader);
+    const contract = await this.prisma.contract.findFirst({
+      where: { id, organizationId },
+      select: { id: true },
+    });
+    if (!contract) throw new NotFoundException('Contract was not found.');
+
+    const where = { contractId: contract.id };
+    const [total, versions] = await this.prisma.$transaction([
+      this.prisma.contractVersion.count({ where }),
+      this.prisma.contractVersion.findMany({
+        where,
+        orderBy: { version: 'desc' },
+        skip: offset,
+        take: limit,
+        select: {
+          id: true,
+          version: true,
+          fileName: true,
+          mimeType: true,
+          checksum: true,
+          processingStatus: true,
+          processedAt: true,
+          createdAt: true,
+        },
+      }),
+    ]);
+
+    return {
+      contractId: contract.id,
+      versions,
+      total,
+      offset,
+      limit,
+      nextOffset: offset + versions.length < total ? offset + versions.length : null,
+    };
+  }
+
   @Get(':id')
   async getOne(
     @Req() req: AuthenticatedRequest,
@@ -602,7 +667,16 @@ export class ContractsController {
     const organizationId = await this.organizationIdFor(req.user.id, organizationHeader);
     const contract = await this.prisma.contract.findFirst({
       where: { id, organizationId },
-      include: { versions: { orderBy: { version: 'desc' } } },
+      include: { versions: { orderBy: { version: 'desc' }, select: {
+          id: true,
+          version: true,
+          fileName: true,
+          mimeType: true,
+          checksum: true,
+          processingStatus: true,
+          processedAt: true,
+          createdAt: true,
+        } } },
     });
     if (!contract) throw new NotFoundException('Contract was not found.');
     return contract;
