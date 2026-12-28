@@ -9,6 +9,7 @@ type Version = { id: string; version: number; fileName: string; processingStatus
 type Contract = { id: string; title: string; counterparty?: string | null; status: string; versions: Version[] };
 type Clause = { id: string; sequence: number; text: string; category: string; reviewStatus: string };
 type Suggestion = { id: string; sequence: number; category: string; matchedEvidence: string; status: string };
+type AuditRecord = { id: string; actorUserId: string; action: string; entityType: string; entityId: string; createdAt: string };
 const categories = ["PAYMENT","TERMINATION","CONFIDENTIALITY","LIABILITY","INDEMNIFICATION","INTELLECTUAL_PROPERTY","DATA_PROTECTION","GOVERNING_LAW","RENEWAL","GENERAL"];
 
 export default function ContractReviewPage() {
@@ -29,6 +30,7 @@ export default function ContractReviewPage() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [auditLogs, setAuditLogs] = useState<AuditRecord[] | null>(null);
 
   const request = useCallback(async (path: string, init: RequestInit = {}, token?: string) => {
     const response = await fetch(API + path, { ...init, headers: { "Content-Type": "application/json", ...(token ? { Authorization: "Bearer " + token } : {}), ...init.headers } });
@@ -55,6 +57,8 @@ export default function ContractReviewPage() {
   const load = useCallback(async (token: string) => {
     const data = await request("/contracts/" + contractId, {}, token);
     setContract(data);
+    const auditData = await request('/contracts/audit-logs?limit=20', {}, token).catch(() => null);
+    setAuditLogs(Array.isArray(auditData) ? auditData : null);
     const first = data.versions?.[0];
     if (first) { setVersionId(first.id); await loadVersion(token, first.id); }
   }, [contractId, loadVersion, request]);
@@ -165,6 +169,7 @@ export default function ContractReviewPage() {
         {clauses.length ? clauses.map(c=><ClauseReviewItem key={c.id} clause={c} busy={busy} onReview={reviewClause}/>) : <p className="empty">Clause segments will appear after document extraction completes.</p>}{nextClauseOffset !== null && <button className="secondary" disabled={busy} onClick={()=>void loadMoreClauses()}>Load more clauses</button>}
       </section>
     </div>}
+    {auditLogs !== null && <section className="panel"><div className="section-head"><div><h3>Organization activity</h3><p>Recent contract and review actions recorded for this workspace.</p></div><span className="count">{auditLogs.length} events</span></div>{auditLogs.length ? <div className="audit-list">{auditLogs.map(record=><article className="audit-row" key={record.id}><div><strong>{record.action.replaceAll("_"," ")}</strong><small>{record.entityType} · {record.entityId}</small></div><div><span>{record.actorUserId}</span><small>{new Date(record.createdAt).toLocaleString()}</small></div></article>)}</div> : <p className="empty">No organization activity has been recorded yet.</p>}</section>}
     <section className="panel"><div className="section-head"><div><h3>Extracted document text</h3><p>Read-only text extracted from the selected PDF version.</p></div><span className="count">{documentText.length.toLocaleString()} of {totalCharacters.toLocaleString()} characters</span></div><pre className="document-text">{documentText || "Text is not available yet. Confirm that the PDF processing worker is running and the document is text-readable."}</pre>{nextTextOffset !== null && <button className="secondary" disabled={busy} onClick={()=>void loadMoreText()}>Load next 20,000 characters</button>}</section>
     <footer className="footer"><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/">Workspace</a></footer>
   </section></main>;
