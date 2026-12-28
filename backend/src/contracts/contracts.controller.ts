@@ -264,6 +264,70 @@ export class ContractsController {
     });
   }
 
+  @Get(':id/versions/:versionId/clauses')
+  async listVersionClauses(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') id: string,
+    @Param('versionId') versionId: string,
+    @Headers('x-organization-id') organizationHeader?: string,
+    @Query('offset') offsetValue?: string,
+    @Query('limit') limitValue?: string,
+  ) {
+    const offset = offsetValue === undefined ? 0 : Number(offsetValue);
+    const limit = limitValue === undefined ? 100 : Number(limitValue);
+    if (!Number.isSafeInteger(offset) || offset < 0) {
+      throw new BadRequestException('offset must be a non-negative integer.');
+    }
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 500) {
+      throw new BadRequestException('limit must be an integer between 1 and 500.');
+    }
+
+    const organizationId = await this.organizationIdFor(req.user.id, organizationHeader);
+    const contract = await this.prisma.contract.findFirst({
+      where: { id, organizationId },
+      select: { id: true },
+    });
+    if (!contract) throw new NotFoundException('Contract was not found.');
+
+    const version = await this.prisma.contractVersion.findFirst({
+      where: { id: versionId, contractId: contract.id },
+      select: { id: true, processingStatus: true },
+    });
+    if (!version) throw new NotFoundException('Contract version was not found.');
+
+    const [total, clauses] = await this.prisma.$transaction([
+      this.prisma.contractClause.count({
+        where: { contractVersionId: version.id },
+      }),
+      this.prisma.contractClause.findMany({
+        where: { contractVersionId: version.id },
+        orderBy: { sequence: 'asc' },
+        skip: offset,
+        take: limit,
+        select: {
+          id: true,
+          sequence: true,
+          text: true,
+          startOffset: true,
+          endOffset: true,
+          category: true,
+          createdAt: true,
+          updatedAt: true,
+        },
+      }),
+    ]);
+
+    return {
+      versionId: version.id,
+      processingStatus: version.processingStatus,
+      clauses,
+      total,
+      offset,
+      limit,
+      nextOffset: offset + clauses.length < total ? offset + clauses.length : null,
+    };
+  }
+
   @Get(':id/versions/:versionId/text')
   async getVersionText(
     @Req() req: AuthenticatedRequest,
