@@ -38,6 +38,7 @@ class OrganizationMember(Base):
 
 class RefreshSession(Base):
     __tablename__ = "RefreshSession"
+    __table_args__ = (Index("RefreshSession_userId_expiresAt_idx", "userId", "expiresAt"),)
     id: Mapped[str] = mapped_column(String, primary_key=True)
     user_id: Mapped[str] = mapped_column("userId", ForeignKey("User.id", ondelete="CASCADE"))
     token_hash: Mapped[str] = mapped_column("tokenHash", String, unique=True)
@@ -91,7 +92,7 @@ class AuditLog(Base):
         Index("AuditLog_actorUserId_createdAt_idx", "actorUserId", "createdAt"),
     )
     id: Mapped[str] = mapped_column(String, primary_key=True)
-    organization_id: Mapped[str] = mapped_column("organizationId", String, index=True)
+    organization_id: Mapped[str] = mapped_column("organizationId", String)
     actor_user_id: Mapped[str] = mapped_column("actorUserId", String)
     action: Mapped[str] = mapped_column(String)
     entity_type: Mapped[str] = mapped_column("entityType", String)
@@ -125,7 +126,7 @@ class ClauseAnalysisSuggestion(Base):
     __tablename__ = "ClauseAnalysisSuggestion"
     __table_args__ = (
         Index(
-            "ClauseAnalysisSuggestion_contractVersionId_sequence_category_key",
+            "ClauseAnalysisSuggestion_contractVersionId_sequence_category_ke",
             "contractVersionId", "sequence", "category", unique=True,
         ),
         Index(
