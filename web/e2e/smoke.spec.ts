@@ -21,7 +21,7 @@ test('sign in, create a contract and navigate to legal pages', async ({ page }) 
   await page.getByRole('button',{name:'Create contract'}).click();
   await expect(page.getByText('Supplier Services Agreement')).toBeVisible();
   await page.getByRole('link',{name:'Privacy'}).click();
-  await expect(page.getByRole('heading',{name:'Privacy notice'})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Privacy policy'})).toBeVisible();
   await page.getByRole('link',{name:'Return to the application'}).click();
   await expect(page.getByText('Your contract portfolio')).toBeVisible();
   await page.goto('/terms');
