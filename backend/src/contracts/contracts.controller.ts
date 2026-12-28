@@ -56,6 +56,13 @@ class ReviewClauseDto {
   reviewStatus!: 'CONFIRMED' | 'REJECTED';
 }
 
+
+class DecideClauseSuggestionDto {
+  @IsString()
+  @IsIn(['ACCEPTED', 'REJECTED'])
+  status!: 'ACCEPTED' | 'REJECTED';
+}
+
 class CreateContractDto {
   @IsString()
   @MinLength(2)
@@ -347,6 +354,109 @@ export class ContractsController {
         },
       });
       return reviewed;
+    });
+  }
+
+
+  @Get(':id/versions/:versionId/suggestions')
+  async listClauseSuggestions(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') id: string,
+    @Param('versionId') versionId: string,
+    @Headers('x-organization-id') organizationHeader?: string,
+    @Query('status') status?: string,
+  ) {
+    if (status && !['PENDING', 'ACCEPTED', 'REJECTED'].includes(status)) {
+      throw new BadRequestException('The supplied suggestion status is invalid.');
+    }
+    const organizationId = await this.organizationIdFor(req.user.id, organizationHeader);
+    const contract = await this.prisma.contract.findFirst({
+      where: { id, organizationId },
+      select: { id: true },
+    });
+    if (!contract) throw new NotFoundException('Contract was not found.');
+    const version = await this.prisma.contractVersion.findFirst({
+      where: { id: versionId, contractId: contract.id },
+      select: { id: true },
+    });
+    if (!version) throw new NotFoundException('Contract version was not found.');
+
+    return this.prisma.clauseAnalysisSuggestion.findMany({
+      where: {
+        contractVersionId: version.id,
+        ...(status ? { status: status as 'PENDING' | 'ACCEPTED' | 'REJECTED' } : {}),
+      },
+      orderBy: [{ sequence: 'asc' }, { category: 'asc' }],
+    });
+  }
+
+  @Patch(':id/versions/:versionId/suggestions/:suggestionId/decision')
+  async decideClauseSuggestion(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') id: string,
+    @Param('versionId') versionId: string,
+    @Param('suggestionId') suggestionId: string,
+    @Body() body: DecideClauseSuggestionDto,
+    @Headers('x-organization-id') organizationHeader?: string,
+  ) {
+    const organizationId = await this.organizationIdFor(req.user.id, organizationHeader);
+    const membership = await this.prisma.organizationMember.findUnique({
+      where: { userId_organizationId: { userId: req.user.id, organizationId } },
+      select: { role: true },
+    });
+    if (!membership || !['OWNER', 'ADMIN', 'REVIEWER'].includes(membership.role)) {
+      throw new NotFoundException('Contract was not found for this account.');
+    }
+    const contract = await this.prisma.contract.findFirst({
+      where: { id, organizationId },
+      select: { id: true },
+    });
+    if (!contract) throw new NotFoundException('Contract was not found.');
+    const version = await this.prisma.contractVersion.findFirst({
+      where: { id: versionId, contractId: contract.id },
+      select: { id: true },
+    });
+    if (!version) throw new NotFoundException('Contract version was not found.');
+    const suggestion = await this.prisma.clauseAnalysisSuggestion.findFirst({
+      where: { id: suggestionId, contractVersionId: version.id },
+    });
+    if (!suggestion) throw new NotFoundException('Clause suggestion was not found.');
+
+    return this.prisma.$transaction(async (tx) => {
+      const decided = await tx.clauseAnalysisSuggestion.update({
+        where: { id: suggestion.id },
+        data: { status: body.status },
+      });
+      if (body.status === 'ACCEPTED') {
+        await tx.contractClause.updateMany({
+          where: {
+            contractVersionId: version.id,
+            sequence: suggestion.sequence,
+          },
+          data: {
+            category: suggestion.category,
+            reviewStatus: 'CONFIRMED',
+            reviewedByUserId: req.user.id,
+            reviewedAt: new Date(),
+          },
+        });
+      }
+      await tx.auditLog.create({
+        data: {
+          organizationId,
+          actorUserId: req.user.id,
+          action: 'CONTRACT_CLAUSE_SUGGESTION_DECIDED',
+          entityType: 'CLAUSE_ANALYSIS_SUGGESTION',
+          entityId: suggestion.id,
+          metadata: {
+            status: body.status,
+            category: suggestion.category,
+            contractId: contract.id,
+            contractVersionId: version.id,
+          },
+        },
+      });
+      return decided;
     });
   }
 
