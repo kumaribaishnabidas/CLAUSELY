@@ -23,6 +23,13 @@ enum ContractStatus {
   FAILED
 }
 
+enum DocumentProcessingStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
 model User {
   id           String   @id @default(cuid())
   email        String   @unique
@@ -71,20 +78,24 @@ model Contract {
 }
 
 model ContractVersion {
-  id         String   @id @default(cuid())
-  contractId String
-  version    Int
-  fileName   String
-  storageKey String
-  mimeType   String
-  checksum   String?
-  createdAt  DateTime @default(now())
-  contract   Contract @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  id               String                   @id @default(cuid())
+  contractId       String
+  version          Int
+  fileName         String
+  storageKey       String
+  mimeType         String
+  checksum         String?
+  extractedText    String?
+  processingStatus DocumentProcessingStatus @default(PENDING)
+  processingError  String?
+  processedAt      DateTime?
+  createdAt        DateTime                 @default(now())
+  contract         Contract                 @relation(fields: [contractId], references: [id], onDelete: Cascade)
 
   @@unique([contractId, version])
   @@index([contractId, createdAt])
+  @@index([processingStatus, createdAt])
 }
-
 
 model RefreshSession {
   id          String    @id @default(cuid())
